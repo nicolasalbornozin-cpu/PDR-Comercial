@@ -72,7 +72,7 @@ export default function ProfileScreen() {
 
   function openPreview(previewUser: User) {
     startPreview(previewUser);
-    router.replace(landingTab(previewUser.role, true));
+    router.replace(landingTab(previewUser, true));
   }
 
   async function handleSignOut() {

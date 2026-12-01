@@ -86,7 +86,7 @@ function ScopeCard({ title, subtitle, sellers, data, monthlyTarget, onPress,scop
 export default function HomeScreen() {
   const { isPreviewing, user } = useAuth();
   if (user?.role === 'audiovisual') return <Redirect href="/(tabs)/news" />;
-  if (user && hasPilotRestrictions(user.role, isPreviewing)) return <Redirect href="/(tabs)/ranking" />;
+  if (user && hasPilotRestrictions(user, isPreviewing)) return <Redirect href="/(tabs)/ranking" />;
   return <HomeDashboard />;
 }
 

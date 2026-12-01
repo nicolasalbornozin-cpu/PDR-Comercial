@@ -12,7 +12,7 @@ import { hasPilotRestrictions } from '@/utils/pilotNavigation';
 export function AppHeader() {
   const router = useRouter();
   const { isPreviewing, user } = useAuth();
-  const notificationsLocked = hasPilotRestrictions(user?.role, isPreviewing);
+  const notificationsLocked = hasPilotRestrictions(user, isPreviewing);
   return (
     <View style={styles.container}>
       <BrandLogo compact />

@@ -42,7 +42,7 @@ export default function TabLayout() {
   const { width, fontScale } = useWindowDimensions();
   const navigation = bottomNavigationMetrics(width, insets, fontScale);
   const newsOnly = user?.role === 'audiovisual';
-  const restricted = hasPilotRestrictions(user?.role, isPreviewing);
+  const restricted = hasPilotRestrictions(user, isPreviewing);
   return (
     <Tabs
       initialRouteName={newsOnly ? 'news' : restricted ? 'ranking' : 'home'}

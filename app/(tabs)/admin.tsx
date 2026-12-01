@@ -22,7 +22,7 @@ const roles: UserRole[] = ['seller', 'coordinator', 'sales_manager', 'commercial
 export default function AdminScreen() {
   const { user } = useAuth();
   if (!user) return null;
-  return user.role === 'admin' ? <AdminDashboard /> : <Redirect href={landingTab(user.role)} />;
+  return user.role === 'admin' ? <AdminDashboard /> : <Redirect href={landingTab(user)} />;
 }
 
 function AdminDashboard() {

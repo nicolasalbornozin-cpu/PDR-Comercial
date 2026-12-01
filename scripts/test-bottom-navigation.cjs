@@ -5,6 +5,8 @@ const ts = require('typescript');
 const element = (type, props) => ({ type, props: props ?? {} });
 const flatten = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 let role = 'admin', preview = false, pilot = false;
+let teamName, active = true, employmentStatus = 'active';
+const user = () => ({ id: 'qa', name: 'Demo', role, teamName, active, employmentStatus });
 let platform = 'web';
 let dimensions = { width: 390, height: 844, fontScale: 1 };
 let insets = { top: 24, bottom: 34, left: 0, right: 0 };
@@ -23,7 +25,7 @@ function load(file) {
     if (id === 'react-native-safe-area-context') return { useSafeAreaInsets: () => insets };
     if (id === '@expo/vector-icons') return { Ionicons: 'Ionicons' };
     if (id === 'expo-router') return { Tabs: { Screen: 'Tabs.Screen' }, useRouter: () => ({ replace() {} }), useSegments: () => ['(tabs)', 'home'] };
-    if (id === '@/hooks/useAuth') return { useAuth: () => ({ user: { id: 'qa', name: 'Demo', role }, isPreviewing: preview, stopPreview() {} }) };
+    if (id === '@/hooks/useAuth') return { useAuth: () => ({ user: user(), isPreviewing: preview, stopPreview() {} }) };
     if (id === '@/theme') return { colors, typography: { sans: 'sans-serif' }, spacing: { md: 12, lg: 16, sm: 8 }, radii: {}, shadows: {} };
     if (id === '@/utils/bottomNavigation') return metrics;
     if (id === '@/utils/pilotNavigation') return load('src/utils/pilotNavigation.ts');
@@ -103,15 +105,39 @@ for (role of ['admin', 'seller', 'coordinator', 'sales_manager', 'commercial_man
   assert.equal(unlocked, role === 'admin' ? 'home,ranking,news,admin,profile' : role === 'audiovisual' ? 'news,profile' : 'ranking,news,profile');
   const firstTab = role === 'admin' ? 'home' : role === 'audiovisual' ? 'news' : 'ranking';
   assert.equal(tree.props.initialRouteName, firstTab);
-  assert.equal(navigation.landingTab(role), '/(tabs)/' + firstTab);
+  assert.equal(navigation.landingTab(user()), '/(tabs)/' + firstTab);
 }
+for (const fenixRole of ['seller', 'coordinator']) {
+  role = fenixRole;
+  for (teamName of ['FENIX', ' Fénix ']) {
+    const tree = layout.default();
+    assert.equal(tree.props.initialRouteName, 'home');
+    assert.equal(navigation.landingTab(user()), '/(tabs)/home');
+    const home = tree.props.children.find(screen => screen.props.name === 'home');
+    assert.equal(home.props.options.tabBarButton, undefined);
+    assert.equal(tree.props.children.find(screen => screen.props.name === 'admin').props.options.href, null);
+  }
+}
+teamName = 'FENIX';
+role = 'sales_manager';
+assert.equal(navigation.hasPilotRestrictions(user()), true);
+role = 'seller';
+employmentStatus = 'medical_leave';
+assert.equal(navigation.hasPilotRestrictions(user()), true);
+employmentStatus = 'active';
+active = false;
+assert.equal(navigation.hasPilotRestrictions(user()), true);
+active = true;
+teamName = 'FENIX SUR';
+assert.equal(navigation.hasPilotRestrictions(user()), true);
+teamName = undefined;
 console.log('PASS: rounded brand navigation, active gold icon, seven-role visibility, keyboard hiding, safe-area/font-scale layouts and non-overlapping administrator preview banner.');
 for (role of ['seller','coordinator','sales_manager']) {
   preview = true;
   const tree = layout.default();
   assert.equal(tree.props.initialRouteName, 'home');
-  assert.equal(navigation.landingTab(role, preview), '/(tabs)/home');
-  assert.equal(navigation.hasPilotRestrictions(role, preview), false);
+  assert.equal(navigation.landingTab(user(), preview), '/(tabs)/home');
+  assert.equal(navigation.hasPilotRestrictions(user(), preview), false);
   const visible = tree.props.children.filter(screen => screen.props.options.href !== null);
   assert.equal(visible.map(screen => screen.props.name).join(','), 'home,ranking,news,profile');
   assert.equal(visible.some(screen => screen.props.options.tabBarButton), false);
@@ -121,8 +147,8 @@ console.log('PASS: locked Inicio in ordinary pilot sessions and full operational
 for (platform of ['web', 'android']) {
   for (pilot of [undefined, false]) {
     const navigation = load('src/utils/pilotNavigation.ts');
-    assert.equal(navigation.hasPilotRestrictions('admin'), false);
-    assert.equal(navigation.hasPilotRestrictions('seller'), pilot === undefined);
+    assert.equal(navigation.hasPilotRestrictions({ ...user(), role: 'admin' }), false);
+    assert.equal(navigation.hasPilotRestrictions({ ...user(), role: 'seller' }), pilot === undefined);
   }
 }
 console.log('PASS: Android and web use the same pilot default and override.');

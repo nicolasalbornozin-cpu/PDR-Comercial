@@ -4,7 +4,7 @@ import { EmploymentStatus, User, UserRole } from '@/types';
 import { isEmploymentBlocked } from '@/utils/commercialRules';
 import { isValidRut, normalizeRut, rutToInternalEmail } from '@/utils/rut';
 import { registrationValidation } from '@/utils/registration';
-import { WorkerRow, workerUser } from './individualSheetService';
+import { individualSheetService, WorkerRow, workerUser } from './individualSheetService';
 
 const authMode: 'demo' | 'supabase' = isSupabaseConfigured ? 'supabase' : 'demo';
 
@@ -74,8 +74,12 @@ async function getProfile(userId: string): Promise<User> {
     }
     // Login UUID and account settings remain intact; role/status come from the authoritative roster.
     const worker = workerUser(roster.data as WorkerRow);
+    const assignment = worker.role === 'seller'
+      ? await individualSheetService.profileAssignment().catch(() => null)
+      : null;
     return {...user, name:worker.name, displayName:worker.displayName, role:worker.role, employmentStatus:worker.employmentStatus, active:worker.active,
-      supervisorId:worker.supervisorId, salesManagerId:worker.salesManagerId, teamId:worker.teamId, teamName:worker.teamName,
+      supervisorId:worker.supervisorId, salesManagerId:worker.salesManagerId, teamId:worker.teamId,
+      teamName:worker.role === 'seller' ? assignment?.teamName : worker.teamName,
       joinDate:worker.joinDate, birthDate:worker.birthDate};
   }
   return user;

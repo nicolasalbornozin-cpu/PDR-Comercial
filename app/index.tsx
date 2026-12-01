@@ -18,7 +18,7 @@ export default function IndexScreen() {
     );
   }
 
-  return <Redirect href={user ? landingTab(user.role, isPreviewing) : '/(auth)/login'} />;
+  return <Redirect href={user ? landingTab(user, isPreviewing) : '/(auth)/login'} />;
 }
 
 const styles = StyleSheet.create({
