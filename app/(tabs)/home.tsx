@@ -9,6 +9,7 @@ import { GoalCard } from '@/components/GoalCard';
 import { RecentAchievements } from '@/components/RecentAchievements';
 import { MetricCard } from '@/components/MetricCard';
 import {SalesTotalsCarousel} from '@/components/SalesTotalsCarousel';
+import { SellerSalesSummary } from '@/components/SellerSalesSummary';
 import {useCommercialRefresh} from '@/hooks/useCommercialRefresh';
 import { ProgressBar } from '@/components/ProgressBar';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -68,17 +69,17 @@ function ScopeCard({ title, subtitle, sellers, data, monthlyTarget, onPress,scop
           <Text numberOfLines={1} style={styles.workerName}>{title}</Text>
           <Text style={styles.workerMeta}>{subtitle}</Text>
         </View>
-        <Text style={styles.workerUf}>{formatUF(annual)} UF</Text>
+        <Text style={styles.workerUf}>{formatUF(annual)} UF totales del año</Text>
       </View>
       <View style={styles.scopeStats}>
-        <Text style={styles.scopeStat}>Mes <Text style={styles.scopeStrong}>{formatUF(monthly)} UF</Text></Text>
+        <Text style={styles.scopeStat}>Ventas del mes <Text style={styles.scopeStrong}>{formatUF(monthly)} UF totales</Text></Text>
         <Text style={[styles.scopeStat, { color: hasMora ? mora > 0 ? colors.danger : colors.success : colors.textMuted }]}>Mora total <Text style={styles.scopeStrong}>{hasMora ? `${mora} contratos` : '—'}</Text></Text>
         <Text style={[styles.scopeStat, hasProductivity && productivity < 1 && styles.dangerText]}>Prod. <Text style={styles.scopeStrong}>{hasProductivity ? productivity.toFixed(2) : '—'}</Text></Text>
         <Text style={styles.scopeStat}>Equipo sin vender <Text style={styles.scopeStrong}>{teamDays === null ? 'Sin fecha' : `${teamDays} días`}</Text></Text>
         {sauce !== undefined ? <Text style={[styles.scopeStat, sauce > 30 && styles.dangerText]}>Riesgo Sauce <Text style={styles.scopeStrong}>{saucePercentage.format(sauce)}%</Text></Text> : null}
       </View>
       <ProgressBar color={colors.secondary} height={7} progress={monthlyTarget ? monthly / monthlyTarget : 0} />
-      <Text style={styles.progressCaption}>{monthlyTarget ? `${Math.round((monthly / monthlyTarget) * 100)}% del mejor resultado visible` : 'Sin ventas emitidas este mes'}</Text>
+      <Text style={styles.progressCaption}>{monthlyTarget ? `${Math.round((monthly / monthlyTarget) * 100)}% del mejor resultado visible` : 'Sin ventas netas positivas este mes'}</Text>
     </Pressable>
   );
 }
@@ -153,7 +154,6 @@ function HomeDashboard() {
   const categoryCount = data ? sellerRows.filter(seller => hasGoalLevel(latestGoal(data, seller.id, 'category')?.category)).length : 0;
   const seniorCount = data ? sellerRows.filter(seller => hasQualifiedSenior(latestGoal(data,seller.id,'senior'))).length : 0;
   const birthdayProfiles = data?.profiles.filter((profile) => isBirthdayToday(profile.birthDate)) ?? [];
-  const bestMonthlyUf = Math.max(...sellerRows.map((seller) => Number(data?.monthlyEmittedUfByUser[seller.id] ?? 0)), 0);
   const rankingPosition = ownMetric?.rankingPosition;
   const seniorUf = Number(ownMetric?.eligibleTotalUf ?? ownMetric?.quarterTotalUf ?? 0);
   const seniorTarget = ownMetric?.seniorTargetUf;
@@ -281,7 +281,7 @@ function HomeDashboard() {
                                   <Text numberOfLines={1} style={styles.workerName}>{displayPersonName(coordinator)}</Text>
                                   <Text style={styles.workerMeta}>{coordinatedSellers.length} vendedores · Mora {scopeDebt(coordinatedSellers, data, coordinator.id) ?? 0} contratos</Text>
                                 </View>
-                                <Text style={styles.workerUf}>{formatUF(data.salesTotalsByScope?.[coordinator.id]?.monthlyGross??coordinatedSellers.reduce((total, seller) => total + Number(data.monthlyTotalUfByUser[seller.id] ?? 0), 0))} UF mes</Text>
+                                <Text style={styles.workerUf}>{formatUF(data.salesTotalsByScope?.[coordinator.id]?.monthlyGross??coordinatedSellers.reduce((total, seller) => total + Number(data.monthlyTotalUfByUser[seller.id] ?? 0), 0))} UF totales del mes</Text>
                               </Pressable>
                             );
                           })}
@@ -313,15 +313,14 @@ function HomeDashboard() {
                         <View style={styles.position}><Text style={styles.positionText}>{index + 1}</Text></View>
                         <View style={styles.workerMain}>
                           <Text numberOfLines={1} style={styles.workerName}>{displayPersonName(seller)}</Text>
-                          <Text style={styles.workerMeta}>Mes {formatUF(data.monthlyEmittedUfByUser[seller.id] ?? 0)} UF · {daysWithoutSaleLabel(metric)}</Text>
+                          <Text style={styles.workerMeta}>{daysWithoutSaleLabel(metric)}</Text>
+                          <SellerSalesSummary data={data} sellerId={seller.id} />
                           <Text style={styles.workerMeta}>Anul. {metric?.cancellationUf === undefined ? '—' : `${formatUF(metric.cancellationUf)} UF`} · Mora <Text style={{ color: metric?.debtSalesCount === undefined ? colors.textMuted : mora > 0 ? colors.danger : colors.success }}>{metric?.debtSalesCount === undefined ? '—' : `${mora} contratos`}</Text> · Prod. <Text style={metric?.productivity === undefined ? styles.workerMeta : sellerProductivity < 1 ? styles.dangerText : styles.successText}>{metric?.productivity === undefined ? '—' : sellerProductivity.toFixed(2)}</Text></Text>
-                          <View style={styles.workerProgress}><ProgressBar color={mora > 0 ? colors.danger : colors.secondary} height={5} progress={bestMonthlyUf ? Number(data.monthlyEmittedUfByUser[seller.id] ?? 0) / bestMonthlyUf : 0} /></View>
                         </View>
-                        <Text style={styles.workerUf}>{formatUF(data.annualEmittedUfByUser[seller.id] ?? 0)} UF</Text>
                       </View>
                     );
                   })}
-                  {!sellerRows.length ? <Text style={styles.empty}>Aún no hay vendedores asignados o datos emitidos publicados.</Text> : null}
+                  {!sellerRows.length ? <Text style={styles.empty}>Aún no hay vendedores asignados.</Text> : null}
                 </View>
               )}
             </View>
@@ -403,14 +402,13 @@ const styles = StyleSheet.create({
   workerMain: { flex: 1 },
   workerName: { color: colors.text, fontFamily: typography.sans, fontSize: 12, fontWeight: '800' },
   workerMeta: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 9, marginTop: 4 },
-  workerUf: { color: colors.primary, fontFamily: typography.sans, fontSize: 11, fontWeight: '900' },
+  workerUf: { color: colors.primary, flexShrink: 1, fontFamily: typography.sans, fontSize: 11, fontWeight: '900', textAlign: 'right' },
   scopeCard: { borderBottomColor: colors.border, borderBottomWidth: 1, gap: spacing.sm, paddingVertical: spacing.lg },
   scopeHeading: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
   scopeStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   scopeStat: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 9 },
   scopeStrong: { fontWeight: '900' },
   progressCaption: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 8 },
-  workerProgress: { marginTop: spacing.sm },
   dangerText: { color: colors.danger },
   successText: { color: colors.success },
   pressed: { opacity: 0.8, transform: [{ scale: 0.992 }] },

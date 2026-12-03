@@ -180,8 +180,18 @@ export const individualSheetService={
    }
    if(['titanes','rbh','msc'].includes(row.source)){m.debtInstallmentsCount=num('debtInstallments');m.debtUf08=num('debtUf08');m.debtSalesCount=num('debtSales');m.delinquentClientsCount=num('debtSales');}
    if(row.source==='sauce')m.sauceRisk=num('risk');
-   if(row.source==='ranking_annual'){annual[id]=num('emittedUf')??0;if(num('totalUf')!==undefined)annualTotal[id]=num('totalUf')!;m.rankingPosition=num('position');}
-   if(row.source==='ranking_monthly'){monthly[id]=num('emittedUf')??0;if(num('totalUf')!==undefined){monthlyTotal[id]=num('totalUf')!;m.monthlyTotalUf=num('totalUf');}m.businessCount=num('businesses');}
+   if(row.source==='ranking_annual'&&row.goal_slot!=='previous'){
+    const emittedUf=num('emittedUf'),totalUf=num('totalUf');
+    if(emittedUf!==undefined)annual[id]=emittedUf;
+    if(totalUf!==undefined)annualTotal[id]=totalUf;
+    m.rankingPosition=num('position');
+   }
+   if(row.source==='ranking_monthly'&&row.goal_slot!=='previous'){
+    const emittedUf=num('emittedUf'),totalUf=num('totalUf');
+    if(emittedUf!==undefined)monthly[id]=emittedUf;
+    if(totalUf!==undefined){monthlyTotal[id]=totalUf;m.monthlyTotalUf=totalUf;}
+    m.businessCount=num('businesses');
+   }
    const snap:MetricSnapshot={id:index,batchId:row.id,userId:id,goalSlot:row.source==='category'||row.source==='senior'?row.goal_slot??'current':undefined,kind:row.source==='category'?'category':row.source==='senior'?'senior':row.source==='sauce'?'sauce':row.source.startsWith('ranking_')?'ranking':'commercial',periodStart:row.period_start,periodEnd:row.period_end,sourceName:row.sheet_name,publishedAt:row.published_at,...m};
    snapshots.push(snap);
    if(row.goal_slot==='previous')continue;

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DetailHeader } from '@/components/DetailHeader';
 import { ScreenContainer } from '@/components/ScreenContainer';
+import { SellerSalesSummary } from '@/components/SellerSalesSummary';
 import { useAuth } from '@/hooks/useAuth';
 import { snapshotService } from '@/services/snapshotService';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -58,7 +59,7 @@ export default function TeamScreen() {
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:!data?<ActivityIndicator color={colors.gold}/>:null}
     {summary?<View style={styles.card}><View style={styles.identity}>
       <Text style={styles.name}>{groupRole==='coordinator'?'Mis coordinadores':groupRole==='sales_manager'?'Mis jefes de venta':sellers.length+' ejecutivos de mi equipo'}</Text>
-      <Text style={styles.detail}>{kind==='debt'?summary.debt+' contratos en mora · suma total':kind==='zero'?`${summary.zero} ejecutivos sin ventas válidas · ${data?.periodLabel}`:kind==='days'?`${sellers.length} ejecutivos · desde su última venta válida`:goalKind?'Consulta el estado de cada ejecutivo':'Productividad según el último cierre'}</Text>
+      <Text style={styles.detail}>{kind==='debt'?summary.debt+' contratos en mora · suma total':kind==='zero'?`${summary.zero} ejecutivos sin ventas válidas · ${data?.periodLabel}`:kind==='days'?`${sellers.length} ejecutivos · desde su última venta válida`:goalKind?'Consulta el estado de cada ejecutivo':'Ventas mensuales · '+data?.periodLabel}</Text>
     </View></View>:null}
     {groups.map(p=>{
       const children=data?scopedSellers(data,user,p):[];
@@ -74,7 +75,8 @@ export default function TeamScreen() {
       const missing=goalKind?goalRemainingUf(goal,kind):undefined;
       return <Pressable key={p.id} disabled={!goalKind} accessibilityRole={goalKind?'button':undefined} onPress={()=>router.push({pathname:'/goals',params:{worker:p.id,focus:kind}})} style={styles.card}>
         <View style={styles.identity}><Text style={styles.name}>{displayPersonName(p)}</Text>
-          <Text style={styles.detail}>{kind==='debt'?m?.debtSalesCount+' contratos en mora':salesDetail?daysWithoutSaleLabel(m):kind==='productivity'?(m?.productionUf===undefined?'Sin dato':formatUF(m.productionUf))+' UF de Producción':kind==='category'?goal?.category:goal?.seniorLevel}</Text>
+          <Text style={styles.detail}>{kind==='debt'?m?.debtSalesCount+' contratos en mora':salesDetail?daysWithoutSaleLabel(m):kind==='productivity'?(m?.productionUf===undefined?'Producción sin dato':formatUF(m.productionUf)+' UF de Producción'):kind==='category'?goal?.category:goal?.seniorLevel}</Text>
+          {kind==='productivity'&&data?<SellerSalesSummary data={data} sellerId={p.id}/>:null}
           {goal?<><Text style={styles.detail}>{goal.goalPending?'Pendiente de nueva carga':formatUF(kind==='category'?goal.categoryUf??0:goal.eligibleTotalUf??0)+' UF · '+(goal.smadCount??'—')+' SMAD'}</Text><Text style={styles.detail}>{missing===undefined?goal.categoryRemaining??goal.seniorRemaining:'Faltan '+formatUF(missing)+' UF y '+(goal.smadRemaining??'—')+' SMAD'}</Text></>:null}
         </View>{kind==='productivity'?<Text style={[styles.productivity,{color:m?.productivity===undefined?colors.textMuted:m.productivity<1?colors.danger:colors.success}]}>{m?.productivity?.toFixed(2)??'—'}</Text>:goalKind?<Ionicons name="chevron-forward" size={22} color={colors.goldText}/>:null}
       </Pressable>;
