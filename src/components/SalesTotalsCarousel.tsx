@@ -20,7 +20,7 @@ function SalesAmount({ label, value }: { label: string; value?: number }) {
     <View style={styles.amount}>
       <Text style={styles.amountLabel}>{label}</Text>
       <Text style={styles.amountValue} accessibilityLabel={value === undefined ? 'Sin dato' : undefined}>
-        {value === undefined ? '—' : formatUF(value, true)}
+        {value === undefined ? '—' : formatUF(value)}
       </Text>
     </View>
   );
@@ -94,7 +94,7 @@ export function SalesTotalsCarousel({ annualEmitted, annualGross, monthlyEmitted
             >
               <Text style={styles.period}>{item.period}</Text>
               <View style={styles.amounts}>
-                <SalesAmount label="UF brutas" value={item.gross} />
+                <SalesAmount label="UF totales" value={item.gross} />
                 <View style={styles.divider} />
                 <SalesAmount label="UF emitidas" value={item.emitted} />
               </View>

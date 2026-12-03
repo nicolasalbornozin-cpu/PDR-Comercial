@@ -254,7 +254,7 @@ function previewRanking(user: User, period: RankingPeriod, mode: 'executives'|'t
     const currentIndex = exactIndex >= 0 ? exactIndex : namedIndex >= 0 ? namedIndex : 0;
     return teamRanking.map((entry, index) => ({
       ...entry,
-      entityType:'team' as const,
+      entityType:period === 'monthly' ? 'team' as const : 'coordinator' as const,
       teamName:entry.name,
       value: period === 'monthly' ? Math.round(entry.value * 0.08) : entry.value,
       ...(index === currentIndex && exactIndex < 0

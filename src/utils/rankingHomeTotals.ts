@@ -5,10 +5,6 @@ interface UploadRow {worker_id:string;source_row:number;metrics:SheetMetrics}
 
 export function matchHomeTotal(row: SheetRecord, workers: ScopeWorker[]): ScopeWorker[] {
   const key = (name:unknown) => searchName(name).replace(/^manuelo\b/, 'manuel').replace(/\bguissela\b/g,'guisela');
-  if (row.role === 'coordinator' && row.teamName) {
-    const teams = workers.filter(w => key(w.team_name) === key(row.teamName));
-    if (teams.length) return teams;
-  }
   const tokens = key(row.name).split(' ');
   if (tokens.length < 2) return [];
   // The Jefes summary can include the channel director/commercial manager.
@@ -23,6 +19,10 @@ export function matchHomeTotal(row: SheetRecord, workers: ScopeWorker[]): ScopeW
   if (current.length > 1) {
     const rosterMatches = current.filter(w => w.rut || w.active !== false);
     if (rosterMatches.length === 1) return rosterMatches;
+  }
+  if (current.length !== 1 && row.role === 'coordinator' && row.teamName) {
+    const teams = workers.filter(w => key(w.team_name) === key(row.teamName));
+    if (teams.length === 1) return teams;
   }
   // A historical coordinator may now be a seller. Retain the labelled metric
   // against an exact identity without ever changing their current roster role.
@@ -49,7 +49,10 @@ export function mergeHomeTotals(records: UploadRow[], totals: SheetRecord[] | un
     }
     seen.set(id,row);
     const previous = merged.get(id);
-    merged.set(id,{worker_id:id,source_row:previous?.source_row??row.row,metrics:{...previous?.metrics,...row.values}});
+    const rankingTeamName = row.role==='coordinator' && !row.summaryFallback ? row.teamName : undefined;
+    merged.set(id,{worker_id:id,source_row:previous?.source_row??row.row,metrics:{
+      ...previous?.metrics,...row.values,...(rankingTeamName ? {rankingTeamName} : {}),
+    }});
   }
   return [...merged.values()];
 }

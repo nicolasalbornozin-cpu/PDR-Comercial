@@ -1,8 +1,6 @@
 const wholeUf = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
-const preciseUf = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-export function formatUF(value: number, precise = false): string {
-  return (precise ? preciseUf : wholeUf).format(value);
+export function formatUF(value: number): string {
+  return wholeUf.format(value);
 }
 
 export function formatDate(value?: string): string {

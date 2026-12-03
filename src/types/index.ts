@@ -241,7 +241,7 @@ export interface RankingEntry {
   userId: string;
   name: string;
   displayName?: string;
-  entityType?: 'executive' | 'team' | 'unit';
+  entityType?: 'executive' | 'team' | 'unit' | 'coordinator';
   teamName?: string;
   avatar: string;
   value: number;

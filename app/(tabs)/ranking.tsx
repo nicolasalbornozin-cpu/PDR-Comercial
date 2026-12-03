@@ -14,17 +14,24 @@ import { colors, radii, shadows, spacing, typography } from '@/theme';
 import { RankingEntry, RankingPeriod } from '@/types';
 import { formatUF } from '@/utils/format';
 
-function rankingCopy(role: string | undefined, mode: 'executives'|'teams') {
+function rankingCopy(role: string | undefined, period: RankingPeriod, mode: 'executives'|'teams') {
+  if (mode === 'teams' && period === 'annual') return {
+    title:'Ranking por coordinador',
+    subtitle:role==='sales_manager'?'Coordinadores de tu jefatura':'Comparación de las coordinaciones comerciales',
+    position:role==='seller'||role==='coordinator'?'POSICIÓN DE TU COORDINACIÓN':'MEJOR COORDINACIÓN',
+  };
   if (mode === 'teams') return {title:'Ranking de equipos',subtitle:role==='sales_manager'?'Comparación de los equipos de tu jefatura':'Comparación de los equipos comerciales',position:role==='seller'||role==='coordinator'?'POSICIÓN DE TU EQUIPO':'MEJOR EQUIPO'};
   return {title:'Ranking por ejecutivo',subtitle:role==='coordinator'?'Ejecutivos de tu equipo':role==='sales_manager'?'Ejecutivos de tu jefatura':'Comparación de los ejecutivos comerciales',position:role==='seller'?'TU POSICIÓN':'MEJOR EJECUTIVO'};
 }
 
 export default function RankingScreen() {
   const [period, setPeriod] = useState<RankingPeriod>('annual');
+  const [annualMode,setAnnualMode] = useState<'executives'|'teams'>('executives');
   const [monthlyMode,setMonthlyMode] = useState<'executives'|'teams'>('executives');
   const [monthlySlot,setMonthlySlot] = useState<'current'|'previous'>('current');
   const slot = period === 'annual' ? 'current' : monthlySlot;
-  const mode = period === 'annual' ? 'executives' : monthlyMode;
+  const mode = period === 'annual' ? annualMode : monthlyMode;
+  const setMode = period === 'annual' ? setAnnualMode : setMonthlyMode;
   const [loaded, setLoaded] = useState<{userId:string;period:RankingPeriod;slot:typeof slot;mode:typeof mode;entries:RankingEntry[];label:string;error?:string}|null>(null);
   const revision=useCommercialRefresh();
   const [showEmission, setShowEmission] = useState(false);
@@ -63,7 +70,7 @@ export default function RankingScreen() {
     return () => { active = false; };
   }, [isPreviewing, period, mode, slot, user, revision, retry]);
 
-  const copy = rankingCopy(user?.role,mode);
+  const copy = rankingCopy(user?.role,period,mode);
   const totalUf = entries.reduce((total, entry) => total + entry.value, 0);
   const currentEntry = entries.find((entry) => entry.isCurrentUser) ?? (user?.role !== 'seller' && user?.role !== 'coordinator' || mode==='executives'&&user?.role==='coordinator' ? entries[0] : undefined);
   const nextEntry = currentEntry
@@ -85,12 +92,18 @@ export default function RankingScreen() {
 
         <View style={styles.content}>
           <RankingTabs onChange={setPeriod} value={period} />
-          {period === 'monthly' ? <>
+          {period === 'monthly' ? (
             <View accessibilityRole="tablist" style={styles.modeTabs}>
               {([{id:'current',label:'Vigente'},{id:'previous',label:'Anterior'}] as const).map(tab=><Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:slot===tab.id}} onPress={()=>setMonthlySlot(tab.id)} style={[styles.modeTab,slot===tab.id&&styles.modeSelected]}><Text style={[styles.modeText,slot===tab.id&&styles.modeTextSelected]}>{tab.label}</Text></Pressable>)}
             </View>
-            <View accessibilityRole="tablist" style={styles.modeTabs}>{([{id:'executives',label:'Por ejecutivo'},{id:'teams',label:'Por equipo'}] as const).map(tab=><Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:mode===tab.id}} onPress={()=>setMonthlyMode(tab.id)} style={[styles.modeTab,mode===tab.id&&styles.modeSelected]}><Text style={[styles.modeText,mode===tab.id&&styles.modeTextSelected]}>{tab.label}</Text></Pressable>)}</View>
-          </> : null}
+          ) : null}
+          <View accessibilityRole="tablist" style={styles.modeTabs}>
+            {([{id:'executives',label:'Por ejecutivo'},{id:'teams',label:period==='annual'?'Por coordinador':'Por equipo'}] as const).map(tab=>(
+              <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:mode===tab.id}} onPress={()=>setMode(tab.id)} style={[styles.modeTab,mode===tab.id&&styles.modeSelected]}>
+                <Text style={[styles.modeText,mode===tab.id&&styles.modeTextSelected]}>{tab.label}</Text>
+              </Pressable>
+            ))}
+          </View>
           <View style={styles.periodSummary}>
             <View style={styles.rankingHeading}>
               <Text accessibilityRole="header" style={styles.rankingTitle}>{periodLabel || (period==='annual'?'Ranking anual':'Ranking mensual')}</Text>
@@ -98,12 +111,12 @@ export default function RankingScreen() {
             </View>
             {entries.length ? <View style={styles.summaryValues}>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>{mode==='teams'?'Equipos en ranking':'Ejecutivos en ranking'}</Text>
+                <Text style={styles.summaryLabel}>{mode==='executives'?'Ejecutivos en ranking':period==='annual'?'Coordinadores en ranking':'Equipos en ranking'}</Text>
                 <Text style={styles.summaryValue}>{entries.length}</Text>
               </View>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>{mode==='executives'?'UF totales netas':'UF brutas'}</Text>
-                <Text style={styles.summaryValue}>{formatUF(totalUf, true)}</Text>
+                <Text style={styles.summaryLabel}>UF totales</Text>
+                <Text style={styles.summaryValue}>{formatUF(totalUf)}</Text>
               </View>
             </View> : null}
           </View>
@@ -121,11 +134,11 @@ export default function RankingScreen() {
                 <View style={styles.positionMain}>
                   <Text style={styles.positionNumber}>#{currentEntry.position}</Text>
                   <View style={styles.positionLine} />
-                  <Text style={styles.positionUF}>{formatUF(currentEntry.value, true)} <Text style={styles.positionUnit}>UF</Text></Text>
+                  <Text style={styles.positionUF}>{formatUF(currentEntry.value)} <Text style={styles.positionUnit}>UF</Text></Text>
                 </View>
                 {currentEntry.position === 1 || gap > 0 ? <View style={styles.insightRow}>
                   <Ionicons color={colors.gold} name="arrow-up-circle-outline" size={18} />
-                  <Text style={styles.insight}>{currentEntry.position === 1 ? 'Liderando este ranking' : `A ${formatUF(gap, true)} UF del puesto #${nextEntry?.position}`}</Text>
+                  <Text style={styles.insight}>{currentEntry.position === 1 ? 'Liderando este ranking' : `A ${formatUF(gap)} UF del puesto #${nextEntry?.position}`}</Text>
                 </View> : null}
               </View>
             </View>

@@ -9,7 +9,7 @@ import { displayPersonName } from '@/utils/personName';
 
 export const RankingRow = memo(function RankingRow({ entry, showEmission = false }: { entry: RankingEntry; showEmission?: boolean }) {
   const name = entry.entityType === 'unit' ? entry.name : entry.entityType === 'team' ? entry.teamName?.trim() || 'Equipo sin nombre asignado' : displayPersonName(entry);
-  const currentLabel = entry.entityType === 'unit' ? 'Tu unidad' : entry.entityType === 'team' ? 'Tu equipo' : 'Tú';
+  const currentLabel = entry.entityType === 'unit' ? 'Tu unidad' : entry.entityType === 'team' ? 'Tu equipo' : entry.entityType === 'coordinator' ? 'Tu coordinación' : 'Tú';
   const emissions = [
     { label: 'Emitidas', value: entry.emittedValue },
     { label: 'Sin emitir', value: entry.notEmittedValue },
@@ -28,7 +28,7 @@ export const RankingRow = memo(function RankingRow({ entry, showEmission = false
           {entry.isCurrentUser ? <Text style={styles.currentLabel}>{currentLabel}</Text> : null}
         </View>
         <View style={styles.total}>
-          <Text style={styles.value}>{formatUF(entry.value, true)}</Text>
+          <Text style={styles.value}>{formatUF(entry.value)}</Text>
           <Text style={styles.subtitle}>UF</Text>
         </View>
       </View>
@@ -36,7 +36,7 @@ export const RankingRow = memo(function RankingRow({ entry, showEmission = false
         {emissions.map(item => (
           <View key={item.label} style={styles.emissionItem}>
             <Text style={styles.subtitle}>{item.label}</Text>
-            <Text style={styles.value}>{item.value === undefined ? 'Sin dato' : `${formatUF(item.value, true)} UF`}</Text>
+            <Text style={styles.value}>{item.value === undefined ? 'Sin dato' : `${formatUF(item.value)} UF`}</Text>
           </View>
         ))}
       </View> : null}

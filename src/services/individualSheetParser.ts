@@ -401,6 +401,10 @@ function readMonthlyHomeTotals(book: WorkBook, ws: WorkBook['Sheets'][string], p
     searchName(base.AR1?.v)!=='jefe de ventas normalizado' || searchName(base.AS1?.v)!=='coordinador normalizado') {
     result.errors.push('Faltan las columnas de fecha, emisión y alcance de BASE ANUAL.'); return;
   }
+  if (searchName(ws.R11?.v)==='total neto del periodo') {
+    readAdjustedMonthlyTotals(book, base, ws, period, result);
+    return;
+  }
   const summary = new Map<string,{gross:number;emitted:number}>();
   const counts = Object.keys(base).filter(a=>/^AN\d+$/.test(a));
   for (const a of counts) {
@@ -472,6 +476,101 @@ function readMonthlyHomeTotals(book: WorkBook, ws: WorkBook['Sheets'][string], p
   }
 }
 
+function readAdjustedMonthlyTotals(
+  book: WorkBook, base: WorkBook['Sheets'][string], ws: WorkBook['Sheets'][string],
+  period: {start:string;end:string}, result: SheetImport,
+) {
+  const cancellations = book.Sheets[book.SheetNames.find(name => searchName(name)==='anulaciones') ?? ''];
+  if (searchName(base.AP1?.v)!=='uf numericas' || !searchName(base.AV1?.v).startsWith('operacion anulada') ||
+      searchName(cancellations?.AC1?.v)!=='fecha del descuento' || searchName(cancellations?.AD1?.v)!=='uf a descontar') {
+    result.errors.push('El ranking neto requiere las UF numéricas, el estado de anulación y la fecha de los descuentos.');
+    return;
+  }
+
+  const isInPeriod = (value: unknown) => {
+    const day = date(value);
+    return !!day && day >= period.start && day <= period.end;
+  };
+  const groups = new Map<string, {total:number;emitted:number}>();
+  const channel = {total:0, emitted:0};
+  const managerKey = (name: unknown) => {
+    const key = searchName(name);
+    return key === 'etcheverry cardenas karin andrea' ? 'olmedo pena manuel angel' : key;
+  };
+  const keyFor = (role: 'sales_manager'|'coordinator', name: unknown) =>
+    role+':'+(role==='sales_manager' ? managerKey(name) : searchName(name));
+  const add = (totals: {total:number;emitted:number}, total: number, emitted: number) => {
+    totals.total+=total;
+    totals.emitted+=emitted;
+  };
+  const addToGroup = (role: 'sales_manager'|'coordinator', name: unknown, total: number, emitted: number) => {
+    if (!text(name)) return;
+    const key = keyFor(role,name);
+    const totals = groups.get(key) ?? {total:0,emitted:0};
+    add(totals,total,emitted);
+    groups.set(key,totals);
+  };
+  // The report rounds each scope after aggregating. Discounts reduce both totals.
+  for (const address of Object.keys(base).filter(key => /^AN\d+$/.test(key))) {
+    if (!isInPeriod(base[address]?.v)) continue;
+    const row = address.slice(2);
+    const cancelled = number(base['AV'+row]?.v);
+    if (cancelled === 1) continue;
+    const uf = number(base['AP'+row]?.v), issued = number(base['AQ'+row]?.v);
+    if (cancelled!==0 || uf===undefined || (issued!==0 && issued!==1)) {
+      result.errors.push(`BASE ANUAL, fila ${row}: recalcula las UF, la emisión y el estado de anulación.`);
+      continue;
+    }
+    const emitted = issued===1 ? uf : 0;
+    add(channel,uf,emitted);
+    addToGroup('sales_manager',base['AR'+row]?.v,uf,emitted);
+    addToGroup('coordinator',base['AS'+row]?.v,uf,emitted);
+  }
+  for (const address of Object.keys(cancellations).filter(key => /^AC\d+$/.test(key))) {
+    if (!isInPeriod(cancellations[address]?.v)) continue;
+    const row = address.slice(2);
+    const discount = number(cancellations['AD'+row]?.v);
+    if (discount===undefined || discount<0) {
+      result.errors.push(`Anulaciones, fila ${row}: falta un descuento válido.`);
+      continue;
+    }
+    add(channel,-discount,-discount);
+    addToGroup('sales_manager',cancellations['AO'+row]?.v,-discount,-discount);
+    addToGroup('coordinator',cancellations['AN'+row]?.v,-discount,-discount);
+  }
+
+  result.homeTotals = [];
+  const channelTotal = number(ws.S11?.v);
+  if (channelTotal===undefined || Math.abs(channel.total-channelTotal)>0.011) {
+    result.errors.push(`${result.sheet}: el total neto guardado difiere del calculado. Recalcula y guarda el Excel.`);
+  }
+  for (const {role,first,last,position,identity} of [
+    {role:'sales_manager',first:3,last:10,position:'AG',identity:'BW'},
+    {role:'coordinator',first:14,last:43,position:'AI',identity:'BV'},
+  ] as const) {
+    const seen = new Set<string>();
+    for (let row=first;row<=last;row++) {
+      const label = text(ws['R'+row]?.v);
+      if (!label) continue;
+      const rank = number(ws['Q'+row]?.v);
+      // Follow the report's ranked lookup to the coordinator, even if the team was renamed.
+      const matches = Array.from({length:30},(_,index)=>index+2)
+        .filter(index => rank!==undefined && number(ws[position+index]?.v)===rank);
+      const name = matches.length===1 ? text(base[identity+matches[0]]?.v) : '';
+      const key = keyFor(role,name), totals = groups.get(key), total = number(ws['S'+row]?.v);
+      if (!name || total===undefined || !totals || Math.abs(total-totals.total)>0.011 || seen.has(key)) {
+        result.errors.push(`${result.sheet}, fila ${row}: no se pudo confirmar el total neto de «${label}».`);
+        continue;
+      }
+      seen.add(key);
+      result.homeTotals.push({
+        name,role,row,...(role==='coordinator' ? {teamName:label} : {}),
+        values:{homeMonthlyGrossUf:total,homeMonthlyEmittedUf:Math.round(totals.emitted*100)/100},
+      });
+    }
+  }
+}
+
 // Read only the explicitly labelled worker-summary blocks. Never serialize raw
 // worksheet columns, formulas, operation IDs or customer information.
 function readAnnualHomeTotals(ws: WorkBook['Sheets'][string], result: SheetImport): void {
@@ -488,10 +587,11 @@ function readAnnualHomeTotals(ws: WorkBook['Sheets'][string], result: SheetImpor
     const col = address.replace(/\d/g, ''), first = Number(address.replace(/\D/g, ''));
     const index = [...col].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
     const column = (n: number): string => n > 26 ? column(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + (n - 1) % 26) : String.fromCharCode(64 + n);
-    const grossCol = column(index + 1), emittedCol = column(index + 2);
+    const adjusted = searchName(ws[column(index+2)+first]?.v)==='total uf' && searchName(ws[column(index+3)+first]?.v)==='uf emitidas';
+    const grossCol = column(index + (adjusted ? 2 : 1)), emittedCol = column(index + (adjusted ? 3 : 2));
     const role = searchName(ws[address]?.v) === 'coordinadores' ? 'coordinator' : 'sales_manager';
-    const header = searchName(ws[grossCol+first]?.v)==='bruto' ? first : first+1;
-    if (searchName(ws[grossCol+header]?.v) !== 'bruto' || searchName(ws[emittedCol+header]?.v) !== 'emitido') {
+    const header = adjusted || searchName(ws[grossCol+first]?.v)==='bruto' ? first : first+1;
+    if (!adjusted && (searchName(ws[grossCol+header]?.v) !== 'bruto' || searchName(ws[emittedCol+header]?.v) !== 'emitido')) {
       result.errors.push(`Totales de Inicio: encabezados Bruto / Emitido inválidos junto a ${address}.`); continue;
     }
     let count = 0;
@@ -507,11 +607,11 @@ function readAnnualHomeTotals(ws: WorkBook['Sheets'][string], result: SheetImpor
       const key = role + ':' + searchName(name);
       if (seen.has(key)) { result.errors.push(`Totales de Inicio, fila ${row}: nombre repetido.`); continue; }
       seen.add(key); count++;
-      result.homeTotals.push({name, role, row, values:{homeAnnualGrossUf, homeAnnualEmittedUf}});
+      result.homeTotals.push({name, role, row, values:{homeAnnualGrossUf, homeAnnualEmittedUf, ...(role==='coordinator' ? {rankingCoordinator:1} : {})}});
     }
     if (!count) result.errors.push(`Totales de Inicio: tabla vacía junto a ${address}.`);
   }
-  if (result.homeTotals.length) result.warnings.push(`Inicio: ${result.homeTotals.length} totales anuales de jefes y coordinadores tomados de Bruto / Emitido, sin descontar nuevamente anulaciones.`);
+  if (result.homeTotals.length) result.warnings.push(`Inicio: ${result.homeTotals.length} totales anuales de jefes y coordinadores tomados del resumen del Excel.`);
 }
 
 // Independent worker-only tables share a worksheet, not a business meaning.
