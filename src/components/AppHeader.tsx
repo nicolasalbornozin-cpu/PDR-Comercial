@@ -17,7 +17,7 @@ export function AppHeader() {
     <View style={styles.container}>
       <BrandLogo compact />
       <View style={styles.actions}>
-        <IconButton badge={!notificationsLocked} disabled={notificationsLocked} icon={notificationsLocked ? 'lock-closed-outline' : 'notifications-outline'} label={notificationsLocked ? 'Notificaciones, bloqueadas durante el piloto' : 'Abrir notificaciones'} onPress={() => router.push('/notifications')} />
+        {user?.role !== 'audiovisual' ? <IconButton badge={!notificationsLocked} disabled={notificationsLocked} icon={notificationsLocked ? 'lock-closed-outline' : 'notifications-outline'} label={notificationsLocked ? 'Notificaciones, bloqueadas durante el piloto' : 'Abrir notificaciones'} onPress={() => router.push('/notifications')} /> : null}
         <Pressable accessibilityLabel="Abrir perfil" onPress={() => router.push('/(tabs)/profile')}>
           <UserAvatar name={displayPersonName(user ?? currentUser)} size={42} />
         </Pressable>

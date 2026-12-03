@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
 import { RankingRow } from '@/components/RankingRow';
@@ -28,11 +28,14 @@ export default function RankingScreen() {
   const [loaded, setLoaded] = useState<{userId:string;period:RankingPeriod;slot:typeof slot;mode:typeof mode;entries:RankingEntry[];label:string;error?:string}|null>(null);
   const revision=useCommercialRefresh();
   const [showEmission, setShowEmission] = useState(false);
+  const [retry, setRetry] = useState(0);
   const { isPreviewing, user } = useAuth();
   const selected = loaded?.userId === user?.id && loaded?.period === period && loaded.slot === slot && loaded.mode === mode ? loaded : null;
   const entries = selected?.entries ?? [];
   const periodLabel = selected?.label ?? '';
   const error = selected?.error;
+  const loading = Boolean(user && !selected);
+  const emissionLabel = showEmission ? 'Ocultar emitidas vs. sin emitir' : 'Ver emitidas vs. sin emitir';
 
   useEffect(() => {
     if (!user) return;
@@ -46,15 +49,27 @@ export default function RankingScreen() {
         setLoaded({ userId: user.id, period, slot, mode, entries: result, label:header.periodLabel });
       })
       .catch(() => {
-        if (active) setLoaded({userId:user.id,period,slot,mode,entries:[],label:'',error:'Error al comunicar con el servidor'});
+        if (!active) return;
+        setLoaded(previous => {
+          const sameView = previous?.userId === user.id && previous.period === period && previous.slot === slot && previous.mode === mode;
+          return {
+            userId: user.id, period, slot, mode,
+            entries: sameView ? previous.entries : [],
+            label: sameView ? previous.label : '',
+            error: 'Error al comunicar con el servidor',
+          };
+        });
       });
     return () => { active = false; };
-  }, [isPreviewing, period, mode, slot, user,revision]);
+  }, [isPreviewing, period, mode, slot, user, revision, retry]);
 
   const copy = rankingCopy(user?.role,mode);
   const totalUf = entries.reduce((total, entry) => total + entry.value, 0);
   const currentEntry = entries.find((entry) => entry.isCurrentUser) ?? (user?.role !== 'seller' && user?.role !== 'coordinator' || mode==='executives'&&user?.role==='coordinator' ? entries[0] : undefined);
-  const nextEntry = currentEntry ? entries.find((entry) => entry.position === currentEntry.position - 1) : undefined;
+  const nextEntry = currentEntry
+    ? entries.reduce<RankingEntry | undefined>((closer, entry) =>
+      entry.position < currentEntry.position && (!closer || entry.position > closer.position) ? entry : closer, undefined)
+    : undefined;
   const gap = currentEntry && nextEntry ? Math.max(nextEntry.value - currentEntry.value, 0) : 0;
 
   return (
@@ -64,26 +79,11 @@ export default function RankingScreen() {
         ListHeaderComponent={<View style={styles.mobileFrame}>
         <View style={styles.header}>
           <AppHeader />
-          <Text style={styles.title}>{copy.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{copy.title}</Text>
           <Text style={styles.subtitle}>{copy.subtitle}</Text>
         </View>
 
         <View style={styles.content}>
-          <View style={styles.globalCard}>
-            <Ionicons color="rgba(255,255,255,0.08)" name="trophy-outline" size={118} style={styles.pattern} />
-            <View style={styles.globalItem}>
-              <Ionicons color={colors.gold} name="people-outline" size={20} />
-              <Text style={styles.globalValue}>{selected ? entries.length : '—'}</Text>
-              <Text style={styles.globalLabel}>{mode==='teams'?'Equipos en ranking':'Ejecutivos en ranking'}</Text>
-            </View>
-            <View style={styles.globalDivider} />
-            <View style={styles.globalItemWide}>
-              <Ionicons color={colors.gold} name="checkmark-circle-outline" size={20} />
-              <Text adjustsFontSizeToFit numberOfLines={1} style={styles.globalValue}>{selected ? formatUF(totalUf) : '—'}</Text>
-              <Text style={styles.globalLabel}>{mode==='executives'?'UF totales netas':'UF brutas'}</Text>
-            </View>
-          </View>
-
           <RankingTabs onChange={setPeriod} value={period} />
           {period === 'monthly' ? <>
             <View accessibilityRole="tablist" style={styles.modeTabs}>
@@ -91,8 +91,28 @@ export default function RankingScreen() {
             </View>
             <View accessibilityRole="tablist" style={styles.modeTabs}>{([{id:'executives',label:'Por ejecutivo'},{id:'teams',label:'Por equipo'}] as const).map(tab=><Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:mode===tab.id}} onPress={()=>setMonthlyMode(tab.id)} style={[styles.modeTab,mode===tab.id&&styles.modeSelected]}><Text style={[styles.modeText,mode===tab.id&&styles.modeTextSelected]}>{tab.label}</Text></Pressable>)}</View>
           </> : null}
-          <Pressable accessibilityRole="button" accessibilityState={{expanded:showEmission}} onPress={()=>setShowEmission(current=>!current)} style={styles.emissionToggle}><Ionicons name="swap-horizontal" size={19} color={colors.primary}/><Text style={styles.emissionText}>{showEmission?'Ocultar':'Ver'} emitidas vs. sin emitir</Text></Pressable>
-          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+          <View style={styles.periodSummary}>
+            <View style={styles.rankingHeading}>
+              <Text accessibilityRole="header" style={styles.rankingTitle}>{periodLabel || (period==='annual'?'Ranking anual':'Ranking mensual')}</Text>
+              {period==='monthly'&&periodLabel&&selected?<PlatformLabelEditor id={slot==='current'?'monthly_ranking':'monthly_ranking_previous'} label={periodLabel} onSaved={label=>setLoaded(data=>data===selected?{...data,label}:data)}/>:null}
+            </View>
+            {entries.length ? <View style={styles.summaryValues}>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>{mode==='teams'?'Equipos en ranking':'Ejecutivos en ranking'}</Text>
+                <Text style={styles.summaryValue}>{entries.length}</Text>
+              </View>
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>{mode==='executives'?'UF totales netas':'UF brutas'}</Text>
+                <Text style={styles.summaryValue}>{formatUF(totalUf, true)}</Text>
+              </View>
+            </View> : null}
+          </View>
+          {error ? <View style={styles.error}>
+            <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={styles.retry}>
+              <Text style={styles.emissionText}>Reintentar</Text>
+            </Pressable>
+          </View> : null}
 
           {currentEntry ? (
             <View style={styles.positionCard}>
@@ -101,75 +121,65 @@ export default function RankingScreen() {
                 <View style={styles.positionMain}>
                   <Text style={styles.positionNumber}>#{currentEntry.position}</Text>
                   <View style={styles.positionLine} />
-                  <Text style={styles.positionUF}>{formatUF(currentEntry.value)} <Text style={styles.positionUnit}>UF</Text></Text>
+                  <Text style={styles.positionUF}>{formatUF(currentEntry.value, true)} <Text style={styles.positionUnit}>UF</Text></Text>
                 </View>
-                <View style={styles.insightRow}>
+                {currentEntry.position === 1 || gap > 0 ? <View style={styles.insightRow}>
                   <Ionicons color={colors.gold} name="arrow-up-circle-outline" size={18} />
-                  <Text style={styles.insight}>{gap > 0 ? `Faltan ${formatUF(gap)} UF para subir un puesto` : 'Liderando este ranking'}</Text>
-                </View>
+                  <Text style={styles.insight}>{currentEntry.position === 1 ? 'Liderando este ranking' : `A ${formatUF(gap, true)} UF del puesto #${nextEntry?.position}`}</Text>
+                </View> : null}
               </View>
-              <Ionicons color="rgba(255,255,255,0.08)" name="trophy-outline" size={104} style={styles.trophy} />
             </View>
           ) : null}
-
-          <View style={styles.rankingSection}>
-            <View style={styles.rankingHeading}>
-              <Text style={styles.rankingTitle}>{periodLabel || (period==='annual'?'Ranking anual':'Ranking mensual')}</Text>
-              {period==='monthly'&&periodLabel&&selected?<PlatformLabelEditor id={slot==='current'?'monthly_ranking':'monthly_ranking_previous'} label={periodLabel} onSaved={label=>setLoaded(data=>data===selected?{...data,label}:data)}/>:null}
-              <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>TOTALES</Text></View>
-            </View>
-          </View>
+          {entries.length ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={emissionLabel} accessibilityState={{ expanded: showEmission }} onPress={() => setShowEmission(current => !current)} style={styles.emissionToggle}>
+              <Ionicons accessible={false} name="swap-horizontal" size={19} color={colors.primary} />
+              <Text style={styles.emissionText}>{emissionLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>}
-        ListEmptyComponent={<Text style={styles.empty}>{error?'':selected?'Aún no hay resultados para este período.':'Cargando ranking…'}</Text>}
-        renderItem={({item:entry})=><View style={styles.rankingRow}><RankingRow entry={entry}/>{showEmission?<View style={styles.comparison}><Text style={styles.emissionText}>Emitidas: {entry.emittedValue===undefined?'Sin dato':`${formatUF(entry.emittedValue)} UF`}</Text><Text style={styles.emissionText}>Sin emitir: {entry.notEmittedValue===undefined?'Sin dato':`${formatUF(entry.notEmittedValue)} UF`}</Text></View>:null}</View>}
+        ListEmptyComponent={loading ? <View style={styles.empty}><ActivityIndicator color={colors.primary} /><Text style={styles.emptyText}>Cargando ranking…</Text></View> : selected && !error ? <View style={styles.empty}><Text style={styles.emptyText}>Aún no hay resultados para este período.</Text></View> : null}
+        renderItem={({item:entry})=><View style={styles.rankingRow}><RankingRow entry={entry} showEmission={showEmission}/></View>}
       />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { alignItems: 'stretch', paddingBottom: 30 },
-  rankingRow:{maxWidth:620,width:'100%',alignSelf:'center',paddingHorizontal:spacing.xl,backgroundColor:colors.surface},
-  mobileFrame: { maxWidth: 620, width: '100%',alignSelf:'center' },
-  modeTabs:{flexDirection:'row',gap:8},
-  modeTab:{flex:1,alignItems:'center',paddingVertical:13,borderRadius:radii.pill,backgroundColor:colors.softGreen},
-  modeSelected:{backgroundColor:colors.primary},
-  modeText:{color:colors.primary,fontFamily:typography.sans,fontWeight:'700',fontSize:13},
-  modeTextSelected:{color:colors.surface},
+  page: { alignItems: 'stretch', paddingBottom: spacing.xxxl },
+  mobileFrame: { maxWidth: 620, width: '100%', alignSelf: 'center' },
   header: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
-  title: { color: colors.primary, fontFamily: typography.serif, fontSize: 34, fontWeight: '600', marginTop: spacing.xxl },
-  subtitle: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 13, marginTop: 3 },
-  content: { gap: spacing.lg, marginTop: spacing.xl, paddingHorizontal: spacing.xl },
-  globalCard: { ...shadows.card, alignItems: 'center', backgroundColor: colors.primary, borderRadius: radii.xl, flexDirection: 'row', minHeight: 128, overflow: 'hidden', paddingHorizontal: spacing.xl },
-  pattern: { bottom: -24, position: 'absolute', right: -12 },
-  globalItem: { alignItems: 'center', flex: 1, gap: 5 },
-  globalItemWide: { alignItems: 'center', flex: 1.5, gap: 5 },
-  globalValue: { color: colors.surface, fontFamily: typography.serif, fontSize: 22, fontWeight: '600' },
-  globalLabel: { color: 'rgba(255,255,255,0.62)', fontFamily: typography.sans, fontSize: 9, fontWeight: '600', textAlign: 'center' },
-  globalDivider: { backgroundColor: 'rgba(255,255,255,0.17)', height: 58, width: 1 },
-  period: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 10, textAlign: 'center' },
-  emissionToggle:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:8,padding:12,borderRadius:radii.pill,backgroundColor:colors.softGreen},
-  emissionText:{fontFamily:typography.sans,fontSize:11,color:colors.primary,fontWeight:'700'},
-  comparison:{padding:spacing.md,gap:spacing.sm,flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',backgroundColor:colors.paleGreen},
-  error: { backgroundColor: '#FBECE9', borderRadius: radii.md, color: colors.danger, fontFamily: typography.sans, fontSize: 11, padding: spacing.md },
-  positionCard: { ...shadows.floating, backgroundColor: colors.primary, borderRadius: radii.xl, minHeight: 154, overflow: 'hidden', padding: spacing.xl },
-  positionContent: { zIndex: 1 },
-  positionLabel: { color: 'rgba(255,255,255,0.64)', fontFamily: typography.sans, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  positionMain: { alignItems: 'center', flexDirection: 'row', gap: spacing.md, marginTop: 8 },
-  positionNumber: { color: colors.surface, fontFamily: typography.serif, fontSize: 42, fontWeight: '600' },
-  positionLine: { backgroundColor: colors.gold, height: 35, width: 1 },
-  positionUF: { color: colors.surface, fontFamily: typography.sans, fontSize: 19, fontWeight: '800' },
-  positionUnit: { color: colors.goldOnDark, fontSize: 12 },
-  insightRow: { alignItems: 'center', flexDirection: 'row', gap: 7, marginTop: 11 },
-  insight: { color: 'rgba(255,255,255,0.78)', flex: 1, fontFamily: typography.sans, fontSize: 11, fontWeight: '600' },
-  trophy: { bottom: -13, position: 'absolute', right: -6 },
-  rankingSection: { gap: spacing.md },
-  rankingHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  rankingTitle: { color: colors.text, fontFamily: typography.serif, fontSize: 22, fontWeight: '600',flex:1 },
-  liveBadge: { alignItems: 'center', backgroundColor: colors.softGreen, borderRadius: radii.pill, flexDirection: 'row', gap: 5, paddingHorizontal: 9, paddingVertical: 6 },
-  liveDot: { backgroundColor: colors.secondary, borderRadius: 4, height: 7, width: 7 },
-  liveText: { color: colors.secondary, fontFamily: typography.sans, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  list: { ...shadows.card, backgroundColor: colors.surface, borderRadius: radii.lg, overflow: 'hidden', padding: spacing.sm },
-  empty: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 12, padding: spacing.xl, textAlign: 'center' },
+  title: { color: colors.primaryDark, fontFamily: typography.serif, fontSize: 34, fontWeight: '600', marginTop: spacing.xxl },
+  subtitle: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 14, marginTop: spacing.xs },
+  content: { gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.lg, paddingHorizontal: spacing.xl },
+  modeTabs: { flexDirection: 'row', gap: spacing.sm },
+  modeTab: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, borderRadius: radii.pill, backgroundColor: colors.surface },
+  modeSelected: { backgroundColor: colors.softGreen },
+  modeText: { color: colors.textMuted, fontFamily: typography.sans, fontWeight: '700', fontSize: 13, textAlign: 'center' },
+  modeTextSelected: { color: colors.primaryDark },
+  periodSummary: { gap: spacing.md, paddingTop: spacing.sm },
+  rankingHeading: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
+  rankingTitle: { color: colors.text, fontFamily: typography.serif, fontSize: 24, fontWeight: '600', flex: 1 },
+  summaryValues: { flexDirection: 'row', gap: spacing.lg, paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+  summaryItem: { flex: 1, gap: spacing.xs },
+  summaryLabel: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 12 },
+  summaryValue: { color: colors.primaryDark, fontFamily: typography.sans, fontWeight: '700', fontVariant: ['tabular-nums'], fontSize: 20 },
+  positionCard: { ...shadows.card, backgroundColor: colors.primaryDark, borderRadius: radii.lg, padding: spacing.lg },
+  positionContent: { gap: spacing.xs },
+  positionLabel: { color: colors.softGreen, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },
+  positionMain: { alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  positionNumber: { color: colors.goldOnDark, fontFamily: typography.serif, fontSize: 35, fontWeight: '600' },
+  positionLine: { backgroundColor: colors.secondary, height: 22, width: 1, alignSelf: 'center' },
+  positionUF: { color: colors.surface, fontFamily: typography.sans, fontVariant: ['tabular-nums'], fontSize: 21, fontWeight: '700' },
+  positionUnit: { color: colors.softGreen, fontSize: 13 },
+  insightRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
+  insight: { color: colors.softGreen, flex: 1, fontFamily: typography.sans, fontSize: 13 },
+  emissionToggle: { alignSelf: 'flex-start', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.softGreen },
+  emissionText: { fontFamily: typography.sans, fontSize: 13, color: colors.primaryDark, fontWeight: '700', flexShrink: 1 },
+  error: { gap: spacing.xs, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, padding: spacing.md },
+  errorText: { color: colors.danger, fontFamily: typography.sans, fontSize: 13 },
+  retry: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingRight: spacing.md },
+  rankingRow: { maxWidth: 620, width: '100%', alignSelf: 'center', paddingHorizontal: spacing.xl },
+  empty: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
+  emptyText: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 14, textAlign: 'center' },
 });

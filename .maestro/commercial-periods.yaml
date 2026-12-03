@@ -1,0 +1,18 @@
+appId: cl.parquedelrecuerdo.comercial
+---
+# Ejecutar con una cuenta de pruebas vigente de Fénix que ya tenga sesión abierta.
+- launchApp
+- tapOn: "Inicio"
+- tapOn: "Ver ventas anuales"
+- assertVisible: "Acumulado del año"
+- tapOn: "Ver ventas mensuales"
+- assertVisible: "UF brutas"
+- assertVisible: "UF emitidas"
+- tapOn: "Ranking"
+- tapOn: "Mensual"
+- tapOn: "Por equipo"
+- assertVisible: "Equipos en ranking"
+- tapOn: "Ver emitidas vs. sin emitir"
+- assertVisible: "Ocultar emitidas vs. sin emitir"
+- tapOn: "Anterior"
+- assertVisible: "Por equipo"

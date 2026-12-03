@@ -93,7 +93,7 @@ for (role of ['admin', 'seller', 'coordinator', 'sales_manager', 'commercial_man
   const tree = layout.default();
   const visible = tree.props.children.filter(screen => screen.props.options.href !== null);
   const locked = visible.filter(screen => screen.props.options.tabBarButton);
-  const expectedLocked = role !== 'admin' && role !== 'audiovisual';
+  const expectedLocked = role === 'seller' || role === 'coordinator';
   assert.equal(locked.length, Number(expectedLocked));
   if (expectedLocked) {
     assert.equal(locked[0].props.name, 'home');
@@ -102,8 +102,8 @@ for (role of ['admin', 'seller', 'coordinator', 'sales_manager', 'commercial_man
     assert.equal(button.props.accessibilityState.disabled, true);
   }
   const unlocked = visible.filter(screen => !screen.props.options.tabBarButton).map(screen => screen.props.name).join(',');
-  assert.equal(unlocked, role === 'admin' ? 'home,ranking,news,admin,profile' : role === 'audiovisual' ? 'news,profile' : 'ranking,news,profile');
-  const firstTab = role === 'admin' ? 'home' : role === 'audiovisual' ? 'news' : 'ranking';
+  assert.equal(unlocked, role === 'admin' ? 'home,ranking,news,admin,profile' : role === 'audiovisual' ? 'news,profile' : expectedLocked ? 'ranking,news,profile' : 'home,ranking,news,profile');
+  const firstTab = role === 'audiovisual' ? 'news' : expectedLocked ? 'ranking' : 'home';
   assert.equal(tree.props.initialRouteName, firstTab);
   assert.equal(navigation.landingTab(user()), '/(tabs)/' + firstTab);
 }
@@ -120,9 +120,10 @@ for (const fenixRole of ['seller', 'coordinator']) {
 }
 teamName = 'FENIX';
 role = 'sales_manager';
+assert.equal(navigation.hasPilotRestrictions(user()), false);
+employmentStatus = 'medical_leave';
 assert.equal(navigation.hasPilotRestrictions(user()), true);
 role = 'seller';
-employmentStatus = 'medical_leave';
 assert.equal(navigation.hasPilotRestrictions(user()), true);
 employmentStatus = 'active';
 active = false;

@@ -5,13 +5,13 @@ const pilotOverride = process.env.EXPO_PUBLIC_PDR_PILOT;
 const isPilotMode = pilotOverride === undefined ? pilotEnabledByDefault : pilotOverride === '1';
 
 type PilotUser = Pick<User, 'role' | 'teamName' | 'active' | 'employmentStatus'>;
+const unlockedRoles = new Set<User['role']>(['sales_manager', 'commercial_manager', 'sales_director', 'audiovisual']);
 
 export function hasPilotRestrictions(user: PilotUser | null, isPreviewing = false): boolean {
   if (!isPilotMode || user?.role === 'admin' || isPreviewing) return false;
-  const isFenix = user?.active && user.employmentStatus === 'active' &&
-    (user.role === 'seller' || user.role === 'coordinator') &&
-    /^f[eé]nix$/i.test(user.teamName?.trim() ?? '');
-  return !isFenix;
+  if (!user?.active || user.employmentStatus !== 'active') return true;
+  if (unlockedRoles.has(user.role)) return false;
+  return !/^f[eé]nix$/i.test(user.teamName?.trim() ?? '');
 }
 
 export function landingTab(user: PilotUser, isPreviewing = false) {

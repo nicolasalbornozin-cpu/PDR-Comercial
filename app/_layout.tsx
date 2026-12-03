@@ -50,8 +50,6 @@ function RootNavigator() {
           <Stack.Protected guard={Boolean(user) && user?.role !== 'audiovisual' && !hasPilotRestrictions(user, isPreviewing)}>
             <Stack.Screen name="goals" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="team" options={{ animation: 'slide_from_right' }} />
-          </Stack.Protected>
-          <Stack.Protected guard={Boolean(user) && !hasPilotRestrictions(user, isPreviewing)}>
             <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
           </Stack.Protected>
           <Stack.Screen name="conditions" options={{ animation: 'slide_from_right' }} />

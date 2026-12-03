@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
 import { GoalCard } from '@/components/GoalCard';
@@ -92,6 +92,8 @@ export default function HomeScreen() {
 
 function HomeDashboard() {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const metricLayout = (width < 560 || fontScale > 1.25) ? styles.metricCompact : undefined;
   const { isPreviewing, user } = useAuth();
   const revision=useCommercialRefresh();
   const [loaded, setLoaded] = useState<{userId:string;data:DashboardData}|null>(null);
@@ -196,16 +198,23 @@ function HomeDashboard() {
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {!data && !error ? <ActivityIndicator color={colors.gold} style={styles.loader} /> : null}
 
-          <SalesTotalsCarousel annualEmitted={data?.scopeSalesTotals?.annualEmitted??totalAnnualUf} annualGross={data?.scopeSalesTotals?.annualGross??totalAnnualGrossUf} monthlyEmitted={data?.scopeSalesTotals?.monthlyEmitted??totalMonthlyUf} monthlyGross={data?.scopeSalesTotals?.monthlyGross??totalMonthlyGrossUf} label={data?.periodLabel??'Sin carga mensual'} channel={isCommercialManager||user?.role==='admin'}/>
+          <SalesTotalsCarousel
+            annualEmitted={data ? data.scopeSalesTotals?.annualEmitted ?? totalAnnualUf : undefined}
+            annualGross={data ? data.scopeSalesTotals?.annualGross ?? totalAnnualGrossUf : undefined}
+            monthlyEmitted={data ? data.scopeSalesTotals?.monthlyEmitted ?? totalMonthlyUf : undefined}
+            monthlyGross={data ? data.scopeSalesTotals?.monthlyGross ?? totalMonthlyGrossUf : undefined}
+            label={data?.periodLabel ?? 'Mes comercial'}
+            channel={isCommercialManager || user?.role === 'admin'}
+          />
           {!isSeller?<Text style={styles.period}>Los totales de ventas incluyen CURSO; estas personas no tienen acceso.</Text>:null}
 
           <View style={styles.metricsRow}>
-            <MetricCard onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'debt'}}) : undefined} detail={hasMora ? isSeller ? 'contratos en mora' : isCommercialManager ? 'total · ver jefes de venta' : isManager ? 'total · ver coordinadores' : 'total · ver vendedores' : 'sin mora cargada'} icon="alert-circle-outline" label="MORA" tone={hasMora && moraContracts > 0 ? 'red' : 'green'} value={hasMora ? `${moraContracts}` : '—'} />
-            <MetricCard onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'productivity'}}) : undefined} detail={hasProductivity ? (isSeller ? undefined : 'ver productividad del equipo') : 'sin datos cargados'} icon="briefcase-outline" label="PRODUCTIVIDAD" tone={hasProductivity?productivityTone(productivity):'gold'} value={hasProductivity?productivity.toFixed(2):'—'} />
+            <MetricCard style={metricLayout} onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'debt'}}) : undefined} detail={hasMora ? isSeller ? 'contratos en mora' : isCommercialManager ? 'total · ver jefes de venta' : isManager ? 'total · ver coordinadores' : 'total · ver vendedores' : 'sin mora cargada'} icon="alert-circle-outline" label="MORA" tone={hasMora && moraContracts > 0 ? 'red' : 'green'} value={hasMora ? `${moraContracts}` : '—'} />
+            <MetricCard style={metricLayout} onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'productivity'}}) : undefined} detail={hasProductivity ? (isSeller ? undefined : 'ver productividad del equipo') : 'sin datos cargados'} icon="briefcase-outline" label="PRODUCTIVIDAD" tone={hasProductivity?productivityTone(productivity):'gold'} value={hasProductivity?productivity.toFixed(2):'—'} />
             {!isManager && (
-              <MetricCard detail={isSeller ? 'posición anual' : 'personas visibles'} icon="trophy-outline" label={isSeller ? 'RANKING' : 'EQUIPO'} tone="gold" value={isSeller ? rankingPosition !== undefined ? `#${rankingPosition}` : '—' : `${sellerRows.length}`} />
+              <MetricCard style={metricLayout} detail={isSeller ? 'posición anual' : 'personas visibles'} icon="trophy-outline" label={isSeller ? 'RANKING' : 'EQUIPO'} tone="gold" value={isSeller ? rankingPosition !== undefined ? `#${rankingPosition}` : '—' : `${sellerRows.length}`} />
             )}
-            <MetricCard onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
+            <MetricCard style={metricLayout} onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
           </View>
 
           <View style={styles.secondaryMetrics}>
@@ -359,7 +368,8 @@ const styles = StyleSheet.create({
   salesDivider: { width:1,backgroundColor:'rgba(255,255,255,0.2)' },
   salesUnit: { color: colors.goldOnDark, fontFamily: typography.sans, fontSize: 15, fontWeight: '800' },
   updated: { color: 'rgba(255,255,255,0.57)', fontFamily: typography.sans, fontSize: 9, marginTop: spacing.sm },
-  metricsRow: { flexDirection: 'row', gap: 7 },
+  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  metricCompact: { flexBasis: '44%' },
   secondaryMetrics: { ...shadows.card, alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radii.lg, borderWidth: 1, flexDirection: 'row', minHeight: 76,paddingVertical:spacing.md, paddingHorizontal: spacing.md },
   secondaryMetric: { alignItems: 'center', flex: 1,minWidth:0, flexDirection: 'row', gap: spacing.sm },
   secondaryIcon: { alignItems: 'center',flexShrink:0, borderRadius: 12, height: 38, justifyContent: 'center', width: 38 },
