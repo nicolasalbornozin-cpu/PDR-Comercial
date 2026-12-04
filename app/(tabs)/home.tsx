@@ -306,8 +306,7 @@ function HomeDashboard() {
                 <View style={styles.workerList}>
                   {sellerRows.map((seller, index) => {
                     const metric = data.latestByUser[seller.id];
-                    const mora = Number(metric?.debtSalesCount ?? 0);
-                    const sellerProductivity = Number(metric?.productivity ?? 0);
+                    const overdueContracts = metric?.debtSalesCount;
                     return (
                       <View key={seller.id} style={[styles.workerRow, index < sellerRows.length - 1 && styles.workerBorder]}>
                         <View style={styles.position}><Text style={styles.positionText}>{index + 1}</Text></View>
@@ -315,7 +314,9 @@ function HomeDashboard() {
                           <Text numberOfLines={1} style={styles.workerName}>{displayPersonName(seller)}</Text>
                           <Text style={styles.workerMeta}>{daysWithoutSaleLabel(metric)}</Text>
                           <SellerSalesSummary data={data} sellerId={seller.id} />
-                          <Text style={styles.workerMeta}>Anul. {metric?.cancellationUf === undefined ? '—' : `${formatUF(metric.cancellationUf)} UF`} · Mora <Text style={{ color: metric?.debtSalesCount === undefined ? colors.textMuted : mora > 0 ? colors.danger : colors.success }}>{metric?.debtSalesCount === undefined ? '—' : `${mora} contratos`}</Text> · Prod. <Text style={metric?.productivity === undefined ? styles.workerMeta : sellerProductivity < 1 ? styles.dangerText : styles.successText}>{metric?.productivity === undefined ? '—' : sellerProductivity.toFixed(2)}</Text></Text>
+                          <Text style={[styles.workerMeta, overdueContracts !== undefined && { color: overdueContracts > 0 ? colors.danger : colors.success }]}>
+                            {overdueContracts === undefined ? 'Contratos en mora · Sin dato' : `${overdueContracts} ${overdueContracts === 1 ? 'contrato' : 'contratos'} en mora`}
+                          </Text>
                         </View>
                       </View>
                     );
