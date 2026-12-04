@@ -78,6 +78,9 @@ export interface MetricSnapshot {
   goalSlot?: 'current'|'previous';
   monthlyTotalUf?: number;
   commercialMonthZeroSales?: boolean;
+  teamAverageHeadcount?: number;
+  teamSellersWithSales?: number;
+  teamValidSales?: number;
   seniorLabel?: string;
   goalPending?: boolean;
   nextGoalLevel?: string;
@@ -163,6 +166,7 @@ export interface VisibleProfile {
 }
 
 export interface DashboardData {
+  teamProductivityPeriod?: string;
   scopeSalesTotals?: {annualGross:number;annualEmitted:number;monthlyGross:number;monthlyEmitted:number};
   salesTotalsByScope?: Record<string,{annualGross:number;annualEmitted:number;monthlyGross:number;monthlyEmitted:number}>;
   rankingExecutiveCount?: number;

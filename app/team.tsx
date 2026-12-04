@@ -11,12 +11,22 @@ import { colors, radii, spacing, typography } from '@/theme';
 import { DashboardData } from '@/types';
 import { latestGoal } from '@/utils/commercialRules';
 import { goalRemainingUf } from '@/utils/goalProgress';
-import { formatUF } from '@/utils/format';
-import { daysWithoutSaleLabel, hasZeroCommercialSales, scopedSellers, teamSummary } from '@/utils/teamOverview';
+import { formatDate, formatUF } from '@/utils/format';
+import { daysWithoutSaleLabel, hasZeroCommercialSales, scopedSellers, teamProductivity, teamSummary } from '@/utils/teamOverview';
 import {displayPersonName} from '@/utils/personName';
 import {useCommercialRefresh} from '@/hooks/useCommercialRefresh';
 
 const titles = { debt: 'Contratos en mora', days: 'Días sin vender', zero: 'Cero ventas', category: 'Categorización de mi equipo', senior: 'Senior de mi equipo', productivity: 'Productividad de mi equipo' };
+
+function ProductivitySummary({data,scopeId}: {data:DashboardData;scopeId?:string}) {
+  const {activation,sales,coverage}=teamProductivity(data,scopeId);
+  return <>
+    <Text style={styles.detail}>Activación del equipo · <Text style={styles.name}>{activation}</Text></Text>
+    <Text style={styles.detail}>Ventas por ejecutivo · <Text style={styles.name}>{sales}</Text></Text>
+    {coverage ? <Text style={styles.detail}>{coverage}</Text> : null}
+  </>;
+}
+
 export default function TeamScreen() {
   const { kind: rawKind, scope: scopeId } = useLocalSearchParams<{kind?: string; scope?: string}>();
   const kind = rawKind && Object.hasOwn(titles,rawKind) ? rawKind as keyof typeof titles : 'debt';
@@ -60,13 +70,18 @@ export default function TeamScreen() {
     {summary?<View style={styles.card}><View style={styles.identity}>
       <Text style={styles.name}>{groupRole==='coordinator'?'Mis coordinadores':groupRole==='sales_manager'?'Mis jefes de venta':sellers.length+' ejecutivos de mi equipo'}</Text>
       <Text style={styles.detail}>{kind==='debt'?summary.debt+' contratos en mora · suma total':kind==='zero'?`${summary.zero} ejecutivos sin ventas válidas · ${data?.periodLabel}`:kind==='days'?`${sellers.length} ejecutivos · desde su última venta válida`:goalKind?'Consulta el estado de cada ejecutivo':'Ventas mensuales · '+data?.periodLabel}</Text>
+      {kind==='productivity'&&data&&<>
+        <ProductivitySummary data={data} scopeId={currentScope}/>
+        <Text style={styles.detail}>Activación divide los ejecutivos que vendieron por la dotación activa promedio. Ventas por ejecutivo divide las ventas válidas por esa misma dotación.</Text>
+        {data.teamProductivityPeriod ? <Text style={styles.detail}>Corte de productividad: {formatDate(data.teamProductivityPeriod)}</Text> : null}
+      </>}
     </View></View>:null}
     {groups.map(p=>{
       const children=data?scopedSellers(data,user,p):[];
       const totals=data?teamSummary(children,data,p.id):null;
       return <Pressable key={p.id} accessibilityRole="button" onPress={()=>router.push({pathname:'/team',params:{kind,scope:p.id}})} style={styles.card}>
         <View style={styles.identity}><Text style={styles.name}>{p.teamName ? `${p.teamName} · ${displayPersonName(p)}` : displayPersonName(p)}</Text><Text style={styles.detail}>{children.length} ejecutivos</Text>
-          <Text style={styles.detail}>{kind==='debt'?(totals?.debt??0)+' contratos en mora':kind==='productivity'?'Productividad: '+((data?.latestByUser[p.id]?.productivity??totals?.productivity)?.toFixed(2)??'Sin dato'):kind==='zero'?`${totals?.zero??0} ejecutivos sin ventas válidas`:kind==='days'?'Ver días sin vender por ejecutivo':'Ver avance de todos los ejecutivos'}</Text>
+          {kind==='productivity'&&data?<ProductivitySummary data={data} scopeId={p.id}/>:<Text style={styles.detail}>{kind==='debt'?(totals?.debt??0)+' contratos en mora':kind==='zero'?`${totals?.zero??0} ejecutivos sin ventas válidas`:kind==='days'?'Ver días sin vender por ejecutivo':'Ver avance de todos los ejecutivos'}</Text>}
         </View><Ionicons name="chevron-forward" size={22} color={colors.goldText}/>
       </Pressable>;
     })}

@@ -164,6 +164,11 @@ export const individualSheetService={
    const validSales=validSalesByWorker.get(row.worker_id);
    if(row.source.startsWith('production_')){
     m.productivity=num('productivity');m.productionUf=num('uf');
+    if(row.source==='production_coordinators'){
+     m.teamAverageHeadcount=num('teamAverageHeadcount');
+     m.teamSellersWithSales=num('teamSellersWithSales');
+     m.teamValidSales=num('teamValidSales');
+    }
     const zeroSales=num('zeroSales');
     if(validSales===row&&zeroSales!==undefined&&(!currentMonthStart||row.period_start===currentMonthStart))m.commercialMonthZeroSales=zeroSales===1;
     if(validSales===row||!rows.some(r=>r.worker_id===row.worker_id&&r.source==='cancellations'&&(r.metrics.lastSaleDate||r.metrics.daysWithoutSaleText))){
@@ -215,6 +220,7 @@ export const individualSheetService={
    }
   }
   if(self&&Object.keys(annualTotal).length&&supabase){const ranking=await supabase.rpc('individual_sheet_ranking',{p_period:'annual',p_target:user.role==='admin'?null:self.id});if(ranking.error)throw Error(ranking.error.message);const own=ranking.data?.find((entry:{isCurrentUser:boolean})=>entry.isCurrentUser);if(own)latest[user.id]={...latest[user.id],rankingPosition:own.position};}
-  return {profiles:workers.map(w=>({...workerUser(w),id:uiId(w.id),supervisorId:uiId(w.coordinator_id),salesManagerId:uiId(w.manager_id)})),snapshots,latestByUser:latest,annualEmittedUfByUser:annual,monthlyEmittedUfByUser:monthly,annualTotalUfByUser:annualTotal,monthlyTotalUfByUser:monthlyTotal,periodLabel:displayLabels.monthly_ranking??rows.find(r=>r.source==='ranking_monthly')?.label??'Cargas independientes',seniorOpen,displayLabels,rankingExecutiveCount:typeof count?.data==='number'?count.data:undefined,scopeSalesTotals:totals?.data?.scope,salesTotalsByScope:Object.fromEntries(Object.entries(totals?.data?.groups??{}).map(([id,value])=>[uiId(id),value])) as DashboardData['salesTotalsByScope']};
+  const teamProductivityPeriod=rows.find(row=>row.source==='production_coordinators'&&row.goal_slot!=='previous')?.period_end;
+  return {profiles:workers.map(w=>({...workerUser(w),id:uiId(w.id),supervisorId:uiId(w.coordinator_id),salesManagerId:uiId(w.manager_id)})),snapshots,latestByUser:latest,annualEmittedUfByUser:annual,monthlyEmittedUfByUser:monthly,annualTotalUfByUser:annualTotal,monthlyTotalUfByUser:monthlyTotal,periodLabel:displayLabels.monthly_ranking??rows.find(r=>r.source==='ranking_monthly')?.label??'Cargas independientes',teamProductivityPeriod,seniorOpen,displayLabels,rankingExecutiveCount:typeof count?.data==='number'?count.data:undefined,scopeSalesTotals:totals?.data?.scope,salesTotalsByScope:Object.fromEntries(Object.entries(totals?.data?.groups??{}).map(([id,value])=>[uiId(id),value])) as DashboardData['salesTotalsByScope']};
  }
 };

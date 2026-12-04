@@ -29,6 +29,28 @@ export function teamDaysWithoutSale(sellers: VisibleProfile[], data: Pick<Dashbo
   return days.length?Math.min(...days):null;
 }
 
+const activationFormat = new Intl.NumberFormat('es-CL', { style:'percent', maximumFractionDigits:0 });
+const salesFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits:2 });
+
+export function teamProductivity(data: DashboardData, scopeId?: string) {
+  const teams = data.profiles.filter(p=>p.role==='coordinator' && p.active && p.employmentStatus==='active' &&
+    (!scopeId || p.id===scopeId || p.salesManagerId===scopeId));
+  let averageHeadcount = 0, sellersWithSales = 0, validSales = 0, covered = 0;
+  for (const team of teams) {
+    const metric = data.latestByUser[team.id];
+    if (!metric?.teamAverageHeadcount || metric.teamSellersWithSales===undefined || metric.teamValidSales===undefined) continue;
+    averageHeadcount += metric.teamAverageHeadcount;
+    sellersWithSales += metric.teamSellersWithSales;
+    validSales += metric.teamValidSales;
+    covered++;
+  }
+  return {
+    activation: averageHeadcount ? activationFormat.format(sellersWithSales/averageHeadcount) : 'Sin dato',
+    sales: averageHeadcount ? salesFormat.format(validSales/averageHeadcount) : 'Sin dato',
+    coverage: covered>0 && covered<teams.length ? `${covered} de ${teams.length} equipos con datos` : undefined,
+  };
+}
+
 export function scopeDebt(sellers: VisibleProfile[], data: DashboardData, scopeId?: string): number | undefined {
   const direct = scopeId ? data.latestByUser[scopeId]?.debtSalesCount : undefined;
   if (direct !== undefined) return direct;

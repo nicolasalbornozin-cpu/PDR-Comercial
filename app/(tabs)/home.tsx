@@ -23,15 +23,10 @@ import { goalStatusLabel } from '@/utils/goalProgress';
 import { formatUF } from '@/utils/format';
 import { displayPersonName } from '@/utils/personName';
 import { hasPilotRestrictions } from '@/utils/pilotNavigation';
-import { daysWithoutSaleLabel, hasZeroCommercialSales, scopeDebt, teamDaysWithoutSale } from '@/utils/teamOverview';
+import { daysWithoutSaleLabel, hasZeroCommercialSales, scopeDebt, teamDaysWithoutSale, teamProductivity } from '@/utils/teamOverview';
 
 function sumMetric(workers: VisibleProfile[], latest: DashboardData['latestByUser'], key: keyof MetricSnapshot): number {
   return workers.reduce((total, worker) => total + Number(latest[worker.id]?.[key] ?? 0), 0);
-}
-
-function averageMetric(workers: VisibleProfile[], latest: DashboardData['latestByUser'], key: keyof MetricSnapshot): number {
-  const values = workers.map((worker) => latest[worker.id]?.[key]).filter((value): value is number => typeof value === 'number');
-  return values.length ? values.reduce((total, value) => total + value, 0) / values.length : 0;
 }
 
 const saucePercentage = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -58,8 +53,7 @@ function ScopeCard({ title, subtitle, sellers, data, monthlyTarget, onPress,scop
   const debt = scopeDebt(sellers, data, scopeId);
   const mora = debt ?? 0;
   const hasMora = debt !== undefined;
-  const hasProductivity = sellers.some(w=>data.latestByUser[w.id]?.productivity !== undefined);
-  const productivity = averageMetric(sellers, data.latestByUser, 'productivity');
+  const productivity = teamProductivity(data,scopeId);
   const teamDays = teamDaysWithoutSale(sellers,data);
   const sauce = scopeId ? data.latestByUser[scopeId]?.sauceRisk : undefined;
   return (
@@ -74,10 +68,12 @@ function ScopeCard({ title, subtitle, sellers, data, monthlyTarget, onPress,scop
       <View style={styles.scopeStats}>
         <Text style={styles.scopeStat}>Ventas del mes <Text style={styles.scopeStrong}>{formatUF(monthly)} UF totales</Text></Text>
         <Text style={[styles.scopeStat, { color: hasMora ? mora > 0 ? colors.danger : colors.success : colors.textMuted }]}>Mora total <Text style={styles.scopeStrong}>{hasMora ? `${mora} contratos` : '—'}</Text></Text>
-        <Text style={[styles.scopeStat, hasProductivity && productivity < 1 && styles.dangerText]}>Prod. <Text style={styles.scopeStrong}>{hasProductivity ? productivity.toFixed(2) : '—'}</Text></Text>
+        <Text style={styles.scopeStat}>Activación <Text style={styles.scopeStrong}>{productivity.activation}</Text></Text>
+        <Text style={styles.scopeStat}>Ventas por ejecutivo <Text style={styles.scopeStrong}>{productivity.sales}</Text></Text>
         <Text style={styles.scopeStat}>Equipo sin vender <Text style={styles.scopeStrong}>{teamDays === null ? 'Sin fecha' : `${teamDays} días`}</Text></Text>
         {sauce !== undefined ? <Text style={[styles.scopeStat, sauce > 30 && styles.dangerText]}>Riesgo Sauce <Text style={styles.scopeStrong}>{saucePercentage.format(sauce)}%</Text></Text> : null}
       </View>
+      {productivity.coverage ? <Text style={styles.progressCaption}>{productivity.coverage}</Text> : null}
       <ProgressBar color={colors.secondary} height={7} progress={monthlyTarget ? monthly / monthlyTarget : 0} />
       <Text style={styles.progressCaption}>{monthlyTarget ? `${Math.round((monthly / monthlyTarget) * 100)}% del mejor resultado visible` : 'Sin ventas netas positivas este mes'}</Text>
     </Pressable>
@@ -144,10 +140,10 @@ function HomeDashboard() {
   const teamDays = data ? teamDaysWithoutSale(sellerRows,data) : null;
   const debt = data ? scopeDebt(sellerRows, data, user?.role === 'coordinator' || isManager || isSeller ? user?.id : undefined) : undefined;
   const moraContracts = debt ?? 0;
-  const productivity = ownMetric?.productivity ?? averageMetric(sellerRows, data?.latestByUser ?? {}, 'productivity');
+  const productivity = ownMetric?.productivity;
+  const teamPerformance = data && !isSeller ? teamProductivity(data,user?.role==='coordinator'||isManager?user.id:undefined) : undefined;
   const cancellations = isSeller ? Number(ownMetric?.annualCancellationUf ?? 0) : sumMetric(sellerRows, data?.latestByUser ?? {}, 'annualCancellationUf');
   const hasMora = debt !== undefined;
-  const hasProductivity = ownMetric?.productivity !== undefined || (!isSeller && sellerRows.some(w=>data?.latestByUser[w.id]?.productivity !== undefined));
   const noSaleCount = sellerRows.filter(seller => hasZeroCommercialSales(data?.latestByUser[seller.id])).length;
   const sauceRisk = ownMetric?.sauceRisk;
   const zeroDetail = user?.role==='coordinator' ? 'Ver ejecutivos' : isManager ? 'Ver coordinadores' : 'Ver jefes de venta';
@@ -210,12 +206,16 @@ function HomeDashboard() {
 
           <View style={styles.metricsRow}>
             <MetricCard style={metricLayout} onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'debt'}}) : undefined} detail={hasMora ? isSeller ? 'contratos en mora' : isCommercialManager ? 'total · ver jefes de venta' : isManager ? 'total · ver coordinadores' : 'total · ver vendedores' : 'sin mora cargada'} icon="alert-circle-outline" label="MORA" tone={hasMora && moraContracts > 0 ? 'red' : 'green'} value={hasMora ? `${moraContracts}` : '—'} />
-            <MetricCard style={metricLayout} onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'productivity'}}) : undefined} detail={hasProductivity ? (isSeller ? undefined : 'ver productividad del equipo') : 'sin datos cargados'} icon="briefcase-outline" label="PRODUCTIVIDAD" tone={hasProductivity?productivityTone(productivity):'gold'} value={hasProductivity?productivity.toFixed(2):'—'} />
+            {isSeller && <MetricCard style={metricLayout} icon="briefcase-outline" label="PRODUCTIVIDAD" tone={productivity===undefined?'gold':productivityTone(productivity)} value={productivity?.toFixed(2)??'—'} />}
             {!isManager && (
               <MetricCard style={metricLayout} detail={isSeller ? 'posición anual' : 'personas visibles'} icon="trophy-outline" label={isSeller ? 'RANKING' : 'EQUIPO'} tone="gold" value={isSeller ? rankingPosition !== undefined ? `#${rankingPosition}` : '—' : `${sellerRows.length}`} />
             )}
             <MetricCard style={metricLayout} onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
           </View>
+          {!isSeller && <View style={styles.metricsRow}>
+            <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="people-outline" label="ACTIVACIÓN DEL EQUIPO" value={teamPerformance?.activation??'—'} detail={teamPerformance?.coverage??'Ejecutivos que vendieron'} wrapValue={teamPerformance?.activation==='Sin dato'} />
+            <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="briefcase-outline" label="VENTAS POR EJECUTIVO" value={teamPerformance?.sales??'—'} detail={teamPerformance?.coverage??'Promedio del mes comercial'} wrapValue={teamPerformance?.sales==='Sin dato'} />
+          </View>}
 
           <View style={styles.secondaryMetrics}>
             <View style={styles.secondaryMetric}>

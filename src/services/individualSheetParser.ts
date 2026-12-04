@@ -698,7 +698,11 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
   const sellers = source === 'production_sellers';
   const sheet = sellers ? 'Ejecutivos' : 'Equipos';
   const ws = book.Sheets[sheet];
-  if (!ws || searchName(ws[sellers ? 'M8' : 'N8']?.v) !== 'negocios mes') return;
+  if (!ws) return;
+  const teamMetrics = !sellers && searchName(ws.R8?.v)==='negocios mes' &&
+    searchName(ws.E7?.v)==='activacion mensual' &&
+    searchName(ws.I7?.v)==='ventas por ejecutivo del equipo';
+  if (!teamMetrics && searchName(ws[sellers ? 'M8' : 'N8']?.v) !== 'negocios mes') return;
 
   const dashboard = book.Sheets.Dashboard;
   const month = date(dashboard?.D5?.v), end = date(dashboard?.D4?.v);
@@ -711,22 +715,51 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
     return result;
   }
   result.period = { start, end };
+  if (teamMetrics && (date(ws.H8?.v)!==month || date(ws.L8?.v)!==month ||
+      ['rut responsable','promedio','vendieron','ventas validas'].some((label,index) =>
+        searchName(ws[['AD','AG','AH','AI'][index]+'8']?.v)!==label))) {
+    result.errors.push('Equipos debe incluir el mes en curso, RUT responsable, dotación promedio, ejecutivos que vendieron y ventas válidas.');
+    return result;
+  }
   const seen = new Set<string>();
   for (const address of Object.keys(ws).filter(a => /^A\d+$/.test(a) && Number(a.slice(1)) > 8)) {
     const row = Number(address.slice(1));
     const type = searchName(ws[address]?.v);
     if (sellers ? number(ws['U'+row]?.v) !== 1 : !['coordinador','jefe'].includes(type)) continue;
     const role = sellers ? 'seller' : type === 'jefe' ? 'sales_manager' : 'coordinator';
-    const rut = normalizeRut(ws[(sellers ? 'A' : 'Z')+row]?.v);
+    const rut = normalizeRut(ws[(sellers ? 'A' : teamMetrics ? 'AD' : 'Z')+row]?.v);
     const name = text(ws['B'+row]?.v);
-    const productivity = number(ws[(sellers ? 'I' : 'H')+row]?.v);
-    const businesses = number(ws[(sellers ? 'M' : 'N')+row]?.v);
+    const productivity = teamMetrics ? undefined : number(ws[(sellers ? 'I' : 'H')+row]?.v);
+    const businesses = number(ws[(sellers ? 'M' : teamMetrics ? 'R' : 'N')+row]?.v);
     const key = role+':'+rut;
-    if (!isValidRut(rut) || !name || seen.has(key) || productivity === undefined || productivity < 0 || businesses === undefined || !Number.isInteger(businesses) || businesses < 0) {
+    if (!isValidRut(rut) || !name || seen.has(key) || (!teamMetrics && (productivity===undefined || productivity<0)) ||
+        businesses===undefined || !Number.isInteger(businesses) || businesses<0) {
       result.errors.push(`${sheet}, fila ${row}: identidad repetida o resultado inválido.`);
       continue;
     }
-    const values: SheetMetrics = { productivity, businesses };
+    const values: SheetMetrics = { businesses, ...(productivity===undefined ? {} : {productivity}) };
+    if (teamMetrics && role==='coordinator') {
+      const average = number(ws['AG'+row]?.v);
+      const sold = number(ws['AH'+row]?.v);
+      const sales = number(ws['AI'+row]?.v);
+      const activation = number(ws['H'+row]?.v);
+      const salesPerExecutive = number(ws['L'+row]?.v);
+      if (average===undefined || average===0) {
+        if (activation!==undefined || salesPerExecutive!==undefined) {
+          result.errors.push(`${sheet}, fila ${row}: hay un indicador sin dotación activa promedio.`);
+          continue;
+        }
+        result.warnings.push(`${sheet}, fila ${row}: sin dotación activa promedio para calcular indicadores.`);
+      } else if (average<0 || sold===undefined || !Number.isInteger(sold) || sold<0 ||
+          sales===undefined || !Number.isInteger(sales) || sales<sold ||
+          activation===undefined || Math.abs(sold/average-activation)>1e-8 ||
+          salesPerExecutive===undefined || Math.abs(sales/average-salesPerExecutive)>1e-8) {
+        result.errors.push(`${sheet}, fila ${row}: activación o ventas por ejecutivo no coincide con su dotación promedio.`);
+        continue;
+      } else {
+        Object.assign(values,{teamAverageHeadcount:average,teamSellersWithSales:sold,teamValidSales:sales});
+      }
+    }
     if (sellers) {
       const lastSale = ws['O'+row];
       const lastSaleDate = date(lastSale?.v);
