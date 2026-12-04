@@ -32,6 +32,18 @@ export function teamDaysWithoutSale(sellers: VisibleProfile[], data: Pick<Dashbo
 const activationFormat = new Intl.NumberFormat('es-CL', { style:'percent', maximumFractionDigits:0 });
 const salesFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits:2 });
 
+export function activeSellerSalesDetail(sellers: VisibleProfile[], latest: DashboardData['latestByUser']) {
+  let sold = 0, unknown = 0;
+  for (const seller of sellers) {
+    const zeroSales = latest[seller.id]?.commercialMonthZeroSales;
+    if (zeroSales === false) sold++;
+    if (zeroSales === undefined) unknown++;
+  }
+  if (unknown === sellers.length) return undefined;
+  const missing = unknown ? ` · ${unknown} sin dato` : '';
+  return `${sold} de ${sellers.length} ejecutivos con ventas${missing}`;
+}
+
 export function teamProductivity(data: DashboardData, scopeId?: string) {
   const teams = data.profiles.filter(p=>p.role==='coordinator' && p.active && p.employmentStatus==='active' &&
     (!scopeId || p.id===scopeId || p.salesManagerId===scopeId));
@@ -46,7 +58,6 @@ export function teamProductivity(data: DashboardData, scopeId?: string) {
   }
   return {
     activation: averageHeadcount ? activationFormat.format(sellersWithSales/averageHeadcount) : 'Sin dato',
-    activationDetail: averageHeadcount ? `${sellersWithSales} de ${salesFormat.format(averageHeadcount)} ejecutivos con ventas` : undefined,
     sales: averageHeadcount ? salesFormat.format(validSales/averageHeadcount) : 'Sin dato',
     coverage: covered>0 && covered<teams.length ? `${covered} de ${teams.length} equipos con datos` : undefined,
   };

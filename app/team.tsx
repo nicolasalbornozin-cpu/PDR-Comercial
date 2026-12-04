@@ -72,7 +72,7 @@ export default function TeamScreen() {
       <Text style={styles.detail}>{kind==='debt'?summary.debt+' contratos en mora · suma total':kind==='zero'?`${summary.zero} ejecutivos sin ventas válidas · ${data?.periodLabel}`:kind==='days'?`${sellers.length} ejecutivos · desde su última venta válida`:goalKind?'Consulta el estado de cada ejecutivo':'Ventas mensuales · '+data?.periodLabel}</Text>
       {kind==='productivity'&&data&&<>
         <ProductivitySummary data={data} scopeId={currentScope}/>
-        <Text style={styles.detail}>Activación divide los ejecutivos que vendieron por la dotación activa promedio. Productividad divide las ventas válidas por esa misma dotación.</Text>
+        <Text style={styles.detail}>Activación y Productividad usan la dotación activa promedio. Activación mide cuántos ejecutivos vendieron y Productividad mide cuántas ventas válidas hicieron por ejecutivo. El conteo de Inicio usa la dotación vigente.</Text>
         {data.teamProductivityPeriod ? <Text style={styles.detail}>Corte de productividad: {formatDate(data.teamProductivityPeriod)}</Text> : null}
       </>}
     </View></View>:null}

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:1,target:9}}).outputText,f);
 const {teamProductivityRows}=require('../src/utils/teamProductivity.ts');
-const {teamProductivity}=require('../src/utils/teamOverview.ts');
+const {activeSellerSalesDetail,teamProductivity}=require('../src/utils/teamOverview.ts');
 const {parseIndividualSheet}=require('../src/services/individualSheetParser.ts');
 const worker=(id,supervisorId,salesManagerId,active=true)=>({id,name:id,role:'seller',supervisorId,salesManagerId,active,employmentStatus:active?'active':'vacation'});
 const data={profiles:[worker('a','c1','j1'),worker('b','c1','j1'),worker('c','c2','j1'),worker('d','c3','j2'),worker('e','c1','j1',false)],latestByUser:{a:{productivity:0},b:{productivity:1.5},c:{}}};
@@ -20,9 +20,14 @@ const example={profiles:[coordinator('c1','j1'),coordinator('c2','j1'),coordinat
   other:{teamAverageHeadcount:8,teamSellersWithSales:4,teamValidSales:8},
   old:{teamAverageHeadcount:20,teamSellersWithSales:20,teamValidSales:50},
  }};
-assert.deepEqual(teamProductivity(example,'c1'),{activation:'70%',activationDetail:'7 de 10 ejecutivos con ventas',sales:'1,2',coverage:undefined});
-assert.deepEqual(teamProductivity(example,'j1'),{activation:'23%',activationDetail:'7 de 30 ejecutivos con ventas',sales:'0,4',coverage:'2 de 3 equipos con datos'});
-assert.equal(teamProductivity({...example,latestByUser:{c1:{teamAverageHeadcount:13.5,teamSellersWithSales:11,teamValidSales:19}}},'c1').activationDetail,'11 de 13,5 ejecutivos con ventas');
+assert.deepEqual(teamProductivity(example,'c1'),{activation:'70%',sales:'1,2',coverage:undefined});
+assert.deepEqual(teamProductivity(example,'j1'),{activation:'23%',sales:'0,4',coverage:'2 de 3 equipos con datos'});
+const currentTeam=Array.from({length:13},(_,i)=>worker(String(i),'c1','j1'));
+const currentSales=Object.fromEntries(currentTeam.map((person,index)=>[person.id,{commercialMonthZeroSales:index>=11}]));
+assert.equal(activeSellerSalesDetail(currentTeam,currentSales),'11 de 13 ejecutivos con ventas');
+assert.equal(activeSellerSalesDetail(currentTeam,{}),undefined);
+assert.equal(activeSellerSalesDetail(currentTeam,{0:{commercialMonthZeroSales:true}}),'0 de 13 ejecutivos con ventas · 12 sin dato');
+assert.equal(teamProductivity({...example,latestByUser:{c1:{teamAverageHeadcount:13.5,teamSellersWithSales:11,teamValidSales:19}}},'c1').activation,'81%');
 assert.equal(teamProductivity(example,'c2').activation,'0%');
 assert.equal(teamProductivity(example,'missing').activation,'Sin dato');
 

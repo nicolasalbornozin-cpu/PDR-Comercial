@@ -23,7 +23,7 @@ import { goalStatusLabel } from '@/utils/goalProgress';
 import { formatUF } from '@/utils/format';
 import { displayPersonName } from '@/utils/personName';
 import { hasPilotRestrictions } from '@/utils/pilotNavigation';
-import { daysWithoutSaleLabel, hasZeroCommercialSales, scopeDebt, teamDaysWithoutSale, teamProductivity } from '@/utils/teamOverview';
+import { activeSellerSalesDetail, daysWithoutSaleLabel, hasZeroCommercialSales, scopeDebt, teamDaysWithoutSale, teamProductivity } from '@/utils/teamOverview';
 
 function sumMetric(workers: VisibleProfile[], latest: DashboardData['latestByUser'], key: keyof MetricSnapshot): number {
   return workers.reduce((total, worker) => total + Number(latest[worker.id]?.[key] ?? 0), 0);
@@ -211,7 +211,7 @@ function HomeDashboard() {
             {isSeller ? (
               <MetricCard style={metricLayout} detail="posición anual" icon="trophy-outline" label="RANKING" tone="gold" value={rankingPosition !== undefined ? `#${rankingPosition}` : '—'} />
             ) : (
-              <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="people-outline" label="ACTIVACIÓN" value={teamPerformance?.activation??'—'} detail={teamPerformance?.activationDetail} wrapValue={teamPerformance?.activation==='Sin dato'} />
+              <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="people-outline" label="ACTIVACIÓN" value={teamPerformance?.activation??'—'} detail={data ? activeSellerSalesDetail(sellerRows,data.latestByUser) : undefined} wrapValue={teamPerformance?.activation==='Sin dato'} />
             )}
             <MetricCard style={metricLayout} onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
           </View>
