@@ -46,6 +46,7 @@ export function teamProductivity(data: DashboardData, scopeId?: string) {
   }
   return {
     activation: averageHeadcount ? activationFormat.format(sellersWithSales/averageHeadcount) : 'Sin dato',
+    activationDetail: averageHeadcount ? `${sellersWithSales} de ${salesFormat.format(averageHeadcount)} ejecutivos con ventas` : undefined,
     sales: averageHeadcount ? salesFormat.format(validSales/averageHeadcount) : 'Sin dato',
     coverage: covered>0 && covered<teams.length ? `${covered} de ${teams.length} equipos con datos` : undefined,
   };

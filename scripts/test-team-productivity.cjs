@@ -20,8 +20,9 @@ const example={profiles:[coordinator('c1','j1'),coordinator('c2','j1'),coordinat
   other:{teamAverageHeadcount:8,teamSellersWithSales:4,teamValidSales:8},
   old:{teamAverageHeadcount:20,teamSellersWithSales:20,teamValidSales:50},
  }};
-assert.deepEqual(teamProductivity(example,'c1'),{activation:'70%',sales:'1,2',coverage:undefined});
-assert.deepEqual(teamProductivity(example,'j1'),{activation:'23%',sales:'0,4',coverage:'2 de 3 equipos con datos'});
+assert.deepEqual(teamProductivity(example,'c1'),{activation:'70%',activationDetail:'7 de 10 ejecutivos con ventas',sales:'1,2',coverage:undefined});
+assert.deepEqual(teamProductivity(example,'j1'),{activation:'23%',activationDetail:'7 de 30 ejecutivos con ventas',sales:'0,4',coverage:'2 de 3 equipos con datos'});
+assert.equal(teamProductivity({...example,latestByUser:{c1:{teamAverageHeadcount:13.5,teamSellersWithSales:11,teamValidSales:19}}},'c1').activationDetail,'11 de 13,5 ejecutivos con ventas');
 assert.equal(teamProductivity(example,'c2').activation,'0%');
 assert.equal(teamProductivity(example,'missing').activation,'Sin dato');
 

@@ -69,7 +69,7 @@ function ScopeCard({ title, subtitle, sellers, data, monthlyTarget, onPress,scop
         <Text style={styles.scopeStat}>Ventas del mes <Text style={styles.scopeStrong}>{formatUF(monthly)} UF totales</Text></Text>
         <Text style={[styles.scopeStat, { color: hasMora ? mora > 0 ? colors.danger : colors.success : colors.textMuted }]}>Mora total <Text style={styles.scopeStrong}>{hasMora ? `${mora} contratos` : '—'}</Text></Text>
         <Text style={styles.scopeStat}>Activación <Text style={styles.scopeStrong}>{productivity.activation}</Text></Text>
-        <Text style={styles.scopeStat}>Ventas por ejecutivo <Text style={styles.scopeStrong}>{productivity.sales}</Text></Text>
+        <Text style={styles.scopeStat}>Productividad <Text style={styles.scopeStrong}>{productivity.sales}</Text></Text>
         <Text style={styles.scopeStat}>Equipo sin vender <Text style={styles.scopeStrong}>{teamDays === null ? 'Sin fecha' : `${teamDays} días`}</Text></Text>
         {sauce !== undefined ? <Text style={[styles.scopeStat, sauce > 30 && styles.dangerText]}>Riesgo Sauce <Text style={styles.scopeStrong}>{saucePercentage.format(sauce)}%</Text></Text> : null}
       </View>
@@ -207,15 +207,14 @@ function HomeDashboard() {
           <View style={styles.metricsRow}>
             <MetricCard style={metricLayout} onPress={!isSeller ? () => router.push({pathname:'/team',params:{kind:'debt'}}) : undefined} detail={hasMora ? isSeller ? 'contratos en mora' : isCommercialManager ? 'total · ver jefes de venta' : isManager ? 'total · ver coordinadores' : 'total · ver vendedores' : 'sin mora cargada'} icon="alert-circle-outline" label="MORA" tone={hasMora && moraContracts > 0 ? 'red' : 'green'} value={hasMora ? `${moraContracts}` : '—'} />
             {isSeller && <MetricCard style={metricLayout} icon="briefcase-outline" label="PRODUCTIVIDAD" tone={productivity===undefined?'gold':productivityTone(productivity)} value={productivity?.toFixed(2)??'—'} />}
-            {!isManager && (
-              <MetricCard style={metricLayout} detail={isSeller ? 'posición anual' : 'personas visibles'} icon="trophy-outline" label={isSeller ? 'RANKING' : 'EQUIPO'} tone="gold" value={isSeller ? rankingPosition !== undefined ? `#${rankingPosition}` : '—' : `${sellerRows.length}`} />
+            {!isSeller && <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="briefcase-outline" label="PRODUCTIVIDAD" value={teamPerformance?.sales??'—'} wrapValue={teamPerformance?.sales==='Sin dato'} />}
+            {isSeller ? (
+              <MetricCard style={metricLayout} detail="posición anual" icon="trophy-outline" label="RANKING" tone="gold" value={rankingPosition !== undefined ? `#${rankingPosition}` : '—'} />
+            ) : (
+              <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="people-outline" label="ACTIVACIÓN" value={teamPerformance?.activation??'—'} detail={teamPerformance?.activationDetail} wrapValue={teamPerformance?.activation==='Sin dato'} />
             )}
             <MetricCard style={metricLayout} onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
           </View>
-          {!isSeller && <View style={styles.metricsRow}>
-            <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="people-outline" label="ACTIVACIÓN DEL EQUIPO" value={teamPerformance?.activation??'—'} detail={teamPerformance?.coverage??'Ejecutivos que vendieron'} wrapValue={teamPerformance?.activation==='Sin dato'} />
-            <MetricCard style={metricLayout} onPress={()=>router.push({pathname:'/team',params:{kind:'productivity'}})} icon="briefcase-outline" label="VENTAS POR EJECUTIVO" value={teamPerformance?.sales??'—'} detail={teamPerformance?.coverage??'Promedio del mes comercial'} wrapValue={teamPerformance?.sales==='Sin dato'} />
-          </View>}
 
           <View style={styles.secondaryMetrics}>
             <View style={styles.secondaryMetric}>

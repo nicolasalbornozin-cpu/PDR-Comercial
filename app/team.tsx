@@ -21,8 +21,8 @@ const titles = { debt: 'Contratos en mora', days: 'Días sin vender', zero: 'Cer
 function ProductivitySummary({data,scopeId}: {data:DashboardData;scopeId?:string}) {
   const {activation,sales,coverage}=teamProductivity(data,scopeId);
   return <>
-    <Text style={styles.detail}>Activación del equipo · <Text style={styles.name}>{activation}</Text></Text>
-    <Text style={styles.detail}>Ventas por ejecutivo · <Text style={styles.name}>{sales}</Text></Text>
+    <Text style={styles.detail}>Activación · <Text style={styles.name}>{activation}</Text></Text>
+    <Text style={styles.detail}>Productividad · <Text style={styles.name}>{sales}</Text></Text>
     {coverage ? <Text style={styles.detail}>{coverage}</Text> : null}
   </>;
 }
@@ -72,7 +72,7 @@ export default function TeamScreen() {
       <Text style={styles.detail}>{kind==='debt'?summary.debt+' contratos en mora · suma total':kind==='zero'?`${summary.zero} ejecutivos sin ventas válidas · ${data?.periodLabel}`:kind==='days'?`${sellers.length} ejecutivos · desde su última venta válida`:goalKind?'Consulta el estado de cada ejecutivo':'Ventas mensuales · '+data?.periodLabel}</Text>
       {kind==='productivity'&&data&&<>
         <ProductivitySummary data={data} scopeId={currentScope}/>
-        <Text style={styles.detail}>Activación divide los ejecutivos que vendieron por la dotación activa promedio. Ventas por ejecutivo divide las ventas válidas por esa misma dotación.</Text>
+        <Text style={styles.detail}>Activación divide los ejecutivos que vendieron por la dotación activa promedio. Productividad divide las ventas válidas por esa misma dotación.</Text>
         {data.teamProductivityPeriod ? <Text style={styles.detail}>Corte de productividad: {formatDate(data.teamProductivityPeriod)}</Text> : null}
       </>}
     </View></View>:null}
