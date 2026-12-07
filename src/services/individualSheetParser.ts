@@ -138,7 +138,8 @@ export function parseIndividualSheet(book: WorkBook, source: SheetSource, period
       continue;
     }
     if (!name || /^(total|no vigente|\*|0$)/i.test(name)) continue;
-    const rutCol = source === 'category' || source === 'production_coordinators' ? null : source === 'senior' ? 'D' : debt ? rowDebtRutCol : source === 'sauce' && sauceLoad ? 'B' : source.startsWith('ranking_') ? 'B' : 'A';
+    const rutCol = source === 'category' ? (searchName(ws[`T${first}`]?.v)==='rut vinculo' ? 'T' : null)
+      : source === 'production_coordinators' ? null : source === 'senior' ? 'D' : debt ? rowDebtRutCol : source === 'sauce' && sauceLoad ? 'B' : source.startsWith('ranking_') ? 'B' : 'A';
     const rut = rutCol ? normalizeRut(text(get(rutCol, r))) : undefined;
     if (rutCol && (!rut || !isValidRut(rut))) { result.errors.push(`${sheet}, fila ${r}: RUT inválido de ${name}.`); continue; }
     const values: SheetMetrics = {};
@@ -715,11 +716,18 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
     return result;
   }
   result.period = { start, end };
-  if (teamMetrics && (date(ws.H8?.v)!==month || date(ws.L8?.v)!==month ||
-      ['rut responsable','promedio','vendieron','ventas validas'].some((label,index) =>
-        searchName(ws[['AD','AG','AH','AI'][index]+'8']?.v)!==label))) {
-    result.errors.push('Equipos debe incluir el mes en curso, RUT responsable, dotación promedio, ejecutivos que vendieron y ventas válidas.');
-    return result;
+  if (teamMetrics) {
+    const teamMonth = date(ws.H8?.v);
+    const teamStart = teamMonth?.slice(0,8)+String(firstDay).padStart(2,'0');
+    const teamEnd = searchName(dashboard?.F4?.v)==='corte productividad' ? date(dashboard?.H4?.v) : end;
+    if (!teamMonth || date(ws.L8?.v)!==teamMonth || !teamEnd || teamMonth>month! || teamEnd<teamStart || teamEnd>end ||
+        (teamMonth!==month && teamEnd>=start) ||
+        ['rut responsable','promedio','vendieron','ventas validas'].some((label,index) =>
+          searchName(ws[['AD','AG','AH','AI'][index]+'8']?.v)!==label)) {
+      result.errors.push('Equipos debe indicar el mes de productividad, su corte y las columnas de dotación promedio, vendieron y ventas válidas.');
+      return result;
+    }
+    result.period = {start:teamStart,end:teamEnd};
   }
   const seen = new Set<string>();
   for (const address of Object.keys(ws).filter(a => /^A\d+$/.test(a) && Number(a.slice(1)) > 8)) {

@@ -215,6 +215,7 @@ function HomeDashboard() {
             )}
             <MetricCard style={metricLayout} onPress={data&&!isSeller?()=>router.push({pathname:'/team',params:{kind:'days'}}):undefined} detail={isSeller?'Desde tu última venta válida':'Ver días por ejecutivo'} icon="calendar-outline" label="DÍAS SIN VENDER" wrapValue={isSeller} value={isSeller?daysWithoutSaleLabel(ownMetric):teamDays===null?'Sin fecha':`${teamDays} días`} />
           </View>
+          {!isSeller&&data?.productivityFromPreviousMonth&&<Text style={styles.period}>Activación y Productividad corresponden al cierre anterior. El conteo de ejecutivos con ventas es del mes vigente.</Text>}
 
           <View style={styles.secondaryMetrics}>
             <View style={styles.secondaryMetric}>

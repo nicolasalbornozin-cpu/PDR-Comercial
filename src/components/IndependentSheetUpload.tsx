@@ -31,7 +31,7 @@ export function IndependentSheetUpload(){
    const data=webFile?new Uint8Array(await webFile.arrayBuffer()):await new File(asset.uri).bytes();const xlsx=await import('xlsx');
    if(data.byteLength>20*1024*1024)throw Error('El Excel excede 20 MB.');
    const book=xlsx.read(data,{type:'array',cellNF:true});
-   if(source==='ranking_monthly'&&!/^ranking plataforma(?: actualizado)?(?: \(\d+\))?\.xlsx?$/i.test(asset.name.trim()))throw Error('Selecciona Ranking Plataforma.xlsx o Ranking plataforma actualizado.xlsx.');
+   if(source==='ranking_monthly'&&!/^ranking plataforma(?: actualizado|\s+-\s+.+)?(?: \(\d+\))?\.xlsx?$/i.test(asset.name.trim()))throw Error('Selecciona un Excel cuyo nombre comience con Ranking Plataforma.');
    const selectedNames=source==='senior'||source==='category'?book.SheetNames.filter(n=>searchName(n)===searchName(sheetSources[source].sheet)):book.SheetNames;
    const selectedBook={...book,SheetNames:selectedNames,Sheets:Object.fromEntries(selectedNames.map(n=>[n,book.Sheets[n]]))};
    const label=uploadCampaignLabel(asset.name,source,slot);
