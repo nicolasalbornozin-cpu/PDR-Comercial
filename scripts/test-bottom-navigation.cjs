@@ -132,6 +132,13 @@ active = true;
 teamName = 'FENIX SUR';
 assert.equal(navigation.hasPilotRestrictions(user()), true);
 teamName = undefined;
+for (const galacticosRole of ['seller', 'coordinator']) {
+  const member = { ...user(), role: galacticosRole, teamId: '261211793' };
+  assert.equal(navigation.landingTab(member), '/(tabs)/home');
+  assert.equal(navigation.hasPilotRestrictions({...member, active:false}), true);
+  assert.equal(navigation.hasPilotRestrictions({...member, employmentStatus:'medical_leave'}), true);
+  assert.equal(navigation.hasPilotRestrictions({...member, teamId:'other',teamName:'GALACTICOS'}), true);
+}
 console.log('PASS: rounded brand navigation, active gold icon, seven-role visibility, keyboard hiding, safe-area/font-scale layouts and non-overlapping administrator preview banner.');
 for (role of ['seller','coordinator','sales_manager']) {
   preview = true;
