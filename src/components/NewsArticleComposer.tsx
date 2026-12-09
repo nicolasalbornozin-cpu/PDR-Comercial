@@ -8,7 +8,7 @@ import { newsImages } from '@/data/assets';
 import { newsService } from '@/services/newsService';
 import { colors, radii, typography } from '@/theme';
 
-const categories = ['Novedades', 'Carreras', 'Eventos recientes', 'Reconocimientos', 'Información comercial'];
+const categories = ['Novedades', 'Carreras', 'Eventos recientes', 'Reconocimientos', 'Información comercial', 'Última marcación'];
 export function NewsArticleComposer({ category, onClose, onPublished }: { category?: string; onClose: () => void; onPublished: (id: string) => Promise<void> }) {
   const [kind, setKind] = useState(category ?? 'Novedades');
   const [title, setTitle] = useState('');

@@ -55,6 +55,7 @@ function RootNavigator() {
           <Stack.Screen name="conditions" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="descargar" />
           <Stack.Screen name="gallery" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="news/videos" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="news/[id]" options={{ animation: 'slide_from_right' }} />
         </Stack>
         <PreviewModeBanner />

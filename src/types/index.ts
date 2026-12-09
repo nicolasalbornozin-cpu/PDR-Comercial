@@ -273,6 +273,7 @@ export interface NewsArticle {
   image: string;
   imageUrl?: string;
   videoPath?: string;
+  videoAspectRatio?: number;
   date: string;
   featured: boolean;
   category: string;

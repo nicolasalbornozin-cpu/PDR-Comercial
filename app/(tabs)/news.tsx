@@ -35,6 +35,8 @@ export default function NewsScreen() {
   const latestTrip = trips[0];
   const events = content.articles.filter(article => article.category === 'Eventos recientes').sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))[0];
   const featured = content.articles.find(article => article.featured);
+  const latestMarking = content.articles.filter(article => article.category === 'Última marcación')
+    .sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id))[0];
   const slides = [...new Map([latestTrip ?? featured, events].filter((article): article is NewsArticle => Boolean(article)).map(article => [article.id, article])).values()];
   const slideKey = slides.map(article => article.id).join(',');
   const slide = page.key === slideKey ? page.index : 0;
@@ -59,6 +61,14 @@ export default function NewsScreen() {
       <View style={styles.content}>
         {loading ? <ActivityIndicator color={colors.gold}/> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        <View style={styles.videoShortcuts}>
+          {latestMarking ? <Pressable accessibilityRole="link" onPress={()=>open(latestMarking)} style={styles.videoShortcut}>
+            <Ionicons name="play-circle-outline" color={colors.primary} size={22}/><Text style={styles.createText}>Última marcación</Text>
+          </Pressable> : null}
+          <Pressable accessibilityRole="link" onPress={()=>router.push('/news/videos')} style={styles.videoShortcut}>
+            <Ionicons name="film-outline" color={colors.primary} size={21}/><Text style={styles.createText}>Todos los videos</Text>
+          </Pressable>
+        </View>
         {slides.length ? <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={styles.carousel}>
           <ScrollView key={slideKey} ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
             onScroll={event => {
@@ -124,6 +134,8 @@ export default function NewsScreen() {
   </ScreenContainer>;
 }
 const styles = StyleSheet.create({
+  videoShortcuts:{flexDirection:'row',flexWrap:'wrap',gap:spacing.sm},
+  videoShortcut:{flexDirection:'row',alignItems:'center',gap:spacing.sm,paddingHorizontal:spacing.md,paddingVertical:spacing.sm,minHeight:44,backgroundColor:colors.softGreen,borderRadius:radii.pill},
   page: { alignItems: 'center', backgroundColor: colors.background, paddingBottom: 40 },
   frame: { maxWidth: 620, width: '100%' }, hero: { height: 250 }, header: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
   title: { color: colors.primary, fontFamily: typography.serif, fontSize: 36, marginTop: 30 }, goldLine: { width: 47, height: 3, backgroundColor: colors.gold, marginTop: 10 },

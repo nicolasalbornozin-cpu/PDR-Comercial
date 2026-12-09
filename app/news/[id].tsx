@@ -230,7 +230,7 @@ export default function NewsDetailScreen() {
       </NewsEditorModal>
 
       {selectedPhoto !== null && articleGallery.length ? <NewsPhotoViewer initialIndex={selectedPhoto} onClose={() => setSelectedPhoto(null)} photos={articleGallery} /> : null}
-      {videoOpen && article.videoPath ? <NewsArticleVideo key={article.videoPath} path={article.videoPath} onClose={() => setOpenVideoPath(undefined)} /> : null}
+      {videoOpen && article.videoPath ? <NewsArticleVideo key={article.videoPath} article={article} onClose={() => setOpenVideoPath(undefined)} /> : null}
     </ScreenContainer>
   );
 }
