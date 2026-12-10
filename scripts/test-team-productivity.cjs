@@ -53,4 +53,12 @@ assert.deepEqual(parsed.errors,[]);
 assert.deepEqual(parsed.period,{start:'2026-11-05',end:'2026-12-04'});
 Sheets.Dashboard.H4.v='2026-12-05';
 assert.ok(parse().errors.some(e=>e.includes('mes de productividad')));
+Object.assign(teams,ws({E7:'Activación por mes comercial',H8:'2026-12-01',AG8:'Dotación promedio al corte',
+ AH8:'Vendieron al corte',AI8:'Ventas válidas al corte',H9:0.3,AH9:3,AI9:4,AP9:4}));
+parsed=parse();
+assert.deepEqual(parsed.errors,[]);
+assert.deepEqual(parsed.period,{start:'2026-12-05',end:'2026-12-06'});
+assert.deepEqual(parsed.records[0].values,{businesses:14,teamAverageHeadcount:10,teamSellersWithSales:3,teamValidSales:4});
+teams.AP9.v=5;
+assert.ok(parse().errors.some(e=>e.includes('no coincide')));
 console.log('PASS: team and manager scope, weighted productivity, workbook fields, zero versus missing data, inactive staff excluded.');

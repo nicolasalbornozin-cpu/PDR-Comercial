@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import type { NewsArticle } from '@/types';
 
 export default function NewsVideosScreen() {
   const router = useRouter();
+  const {video} = useLocalSearchParams<{video?:string}>();
   const {content,loading,error,refresh} = useNewsContent();
   const list = useRef<FlatList<NewsArticle>>(null);
   const [height,setHeight] = useState(0);
@@ -19,7 +20,7 @@ export default function NewsVideosScreen() {
   const [focused,setFocused] = useState(false);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); },[]));
   const videos = useMemo(()=>content.articles.filter(article=>Boolean(article.videoPath))
-    .sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id)),[content.articles]);
+    .sort((a,b)=>Number(b.id===video)-Number(a.id===video)||b.date.localeCompare(a.date)||Number(b.id)-Number(a.id)),[content.articles,video]);
   const current = Math.min(page,Math.max(0,videos.length-1));
 
   function go(index: number) {
@@ -28,7 +29,7 @@ export default function NewsVideosScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.header}><DetailHeader title="Videos" light /></View>
+      <View style={styles.header}><DetailHeader title="Reels" light /></View>
       {loading && !videos.length ? <ActivityIndicator color={colors.gold}/> : null}
       {error ? <Pressable onPress={refresh} accessibilityRole="button"><Text style={styles.message}>{error} · Reintentar</Text></Pressable> : null}
       {!loading && !error && !videos.length ? <Text style={styles.message}>Aún no hay videos publicados.</Text> : null}

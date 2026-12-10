@@ -35,7 +35,7 @@ export default function NewsScreen() {
   const latestTrip = trips[0];
   const events = content.articles.filter(article => article.category === 'Eventos recientes').sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))[0];
   const featured = content.articles.find(article => article.featured);
-  const latestMarking = content.articles.filter(article => article.category === 'Última marcación')
+  const latestMarking = content.articles.filter(article => article.category === 'Última marcación' && article.videoPath)
     .sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id))[0];
   const slides = [...new Map([latestTrip ?? featured, events].filter((article): article is NewsArticle => Boolean(article)).map(article => [article.id, article])).values()];
   const slideKey = slides.map(article => article.id).join(',');
@@ -43,7 +43,9 @@ export default function NewsScreen() {
   const novelties = content.articles.filter(article => ['Carreras', 'Novedades'].includes(article.category));
   const others = content.articles.filter(article => !trips.some(trip => trip.id === article.id) && !['Carreras', 'Novedades'].includes(article.category));
   const open = (article: NewsArticle) => {
-    if (trips.some(trip => trip.id === article.id)) router.push({ pathname: '/gallery', params: { trip: article.id } });
+    if (article.category === 'Última marcación' && article.videoPath) {
+      router.push(`/news/videos?video=${encodeURIComponent(article.id)}`);
+    } else if (trips.some(trip => trip.id === article.id)) router.push({ pathname: '/gallery', params: { trip: article.id } });
     else router.push({ pathname: '/news/[id]', params: { id: article.id } });
   };
   const go = (index: number) => {
@@ -62,12 +64,15 @@ export default function NewsScreen() {
         {loading ? <ActivityIndicator color={colors.gold}/> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <View style={styles.videoShortcuts}>
-          {latestMarking ? <Pressable accessibilityRole="link" onPress={()=>open(latestMarking)} style={styles.videoShortcut}>
-            <Ionicons name="play-circle-outline" color={colors.primary} size={22}/><Text style={styles.createText}>Última marcación</Text>
-          </Pressable> : null}
-          <Pressable accessibilityRole="link" onPress={()=>router.push('/news/videos')} style={styles.videoShortcut}>
-            <Ionicons name="film-outline" color={colors.primary} size={21}/><Text style={styles.createText}>Todos los videos</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Reels, todos los videos" onPress={()=>router.push('/news/videos')} style={styles.reelsShortcut}>
+            <Ionicons accessible={false} name="film-outline" color={colors.goldOnDark} size={24}/>
+            <View style={styles.flex}><Text style={styles.reelsTitle}>Reels</Text><Text style={styles.white}>Todos los videos</Text></View>
+            <Ionicons accessible={false} name="chevron-forward" color={colors.goldOnDark} size={19}/>
           </Pressable>
+          {latestMarking ? <Pressable accessibilityRole="button" accessibilityLabel="Reproducir Última marcación" onPress={()=>open(latestMarking)} style={styles.videoShortcut}>
+            <Ionicons accessible={false} name="play-circle-outline" color={colors.primary} size={25}/>
+            <Text style={styles.markingTitle}>Última marcación</Text>
+          </Pressable> : null}
         </View>
         {slides.length ? <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={styles.carousel}>
           <ScrollView key={slideKey} ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
@@ -135,7 +140,10 @@ export default function NewsScreen() {
 }
 const styles = StyleSheet.create({
   videoShortcuts:{flexDirection:'row',flexWrap:'wrap',gap:spacing.sm},
-  videoShortcut:{flexDirection:'row',alignItems:'center',gap:spacing.sm,paddingHorizontal:spacing.md,paddingVertical:spacing.sm,minHeight:44,backgroundColor:colors.softGreen,borderRadius:radii.pill},
+  reelsShortcut:{flex:1,flexBasis:150,minHeight:64,flexDirection:'row',alignItems:'center',gap:spacing.sm,padding:spacing.md,backgroundColor:colors.primaryDark,borderRadius:radii.lg},
+  reelsTitle:{fontFamily:typography.sans,fontSize:17,fontWeight:'800',color:colors.surface},
+  videoShortcut:{flex:1,flexBasis:150,minHeight:64,flexDirection:'row',alignItems:'center',gap:spacing.sm,padding:spacing.md,backgroundColor:colors.softGreen,borderRadius:radii.lg},
+  markingTitle:{flex:1,fontFamily:typography.sans,fontSize:14,fontWeight:'800',color:colors.primary},
   page: { alignItems: 'center', backgroundColor: colors.background, paddingBottom: 40 },
   frame: { maxWidth: 620, width: '100%' }, hero: { height: 250 }, header: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
   title: { color: colors.primary, fontFamily: typography.serif, fontSize: 36, marginTop: 30 }, goldLine: { width: 47, height: 3, backgroundColor: colors.gold, marginTop: 10 },

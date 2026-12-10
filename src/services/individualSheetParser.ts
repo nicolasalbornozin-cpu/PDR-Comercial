@@ -557,7 +557,12 @@ function readAdjustedMonthlyTotals(
       // Follow the report's ranked lookup to the coordinator, even if the team was renamed.
       const matches = Array.from({length:30},(_,index)=>index+2)
         .filter(index => rank!==undefined && number(ws[position+index]?.v)===rank);
-      const name = matches.length===1 ? text(base[identity+matches[0]]?.v) : '';
+      const lookupRow = matches.length===1 ? matches[0] : undefined;
+      // Corrected monthly reports rank their local coordinator keys, which
+      // can be in a different order from the annual roster keys.
+      const localCoordinator = role==='coordinator' && lookupRow && searchName(ws['AY'+lookupRow]?.v)===searchName(label)
+        ? text(ws['AX'+lookupRow]?.v) : '';
+      const name = localCoordinator || (lookupRow ? text(base[identity+lookupRow]?.v) : '');
       const key = keyFor(role,name), totals = groups.get(key), total = number(ws['S'+row]?.v);
       if (!name || total===undefined || !totals || Math.abs(total-totals.total)>0.011 || seen.has(key)) {
         result.errors.push(`${result.sheet}, fila ${row}: no se pudo confirmar el total neto de «${label}».`);
@@ -700,8 +705,9 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
   const sheet = sellers ? 'Ejecutivos' : 'Equipos';
   const ws = book.Sheets[sheet];
   if (!ws) return;
+  const dailyActivation = searchName(ws.E7?.v)==='activacion por mes comercial';
   const teamMetrics = !sellers && searchName(ws.R8?.v)==='negocios mes' &&
-    searchName(ws.E7?.v)==='activacion mensual' &&
+    (dailyActivation || searchName(ws.E7?.v)==='activacion mensual') &&
     searchName(ws.I7?.v)==='ventas por ejecutivo del equipo';
   if (!teamMetrics && searchName(ws[sellers ? 'M8' : 'N8']?.v) !== 'negocios mes') return;
 
@@ -719,10 +725,14 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
   if (teamMetrics) {
     const teamMonth = date(ws.H8?.v);
     const teamStart = teamMonth?.slice(0,8)+String(firstDay).padStart(2,'0');
-    const teamEnd = searchName(dashboard?.F4?.v)==='corte productividad' ? date(dashboard?.H4?.v) : end;
-    if (!teamMonth || date(ws.L8?.v)!==teamMonth || !teamEnd || teamMonth>month! || teamEnd<teamStart || teamEnd>end ||
+    const teamEnd = !dailyActivation && searchName(dashboard?.F4?.v)==='corte productividad' ? date(dashboard?.H4?.v) : end;
+    const expectedHeaders = dailyActivation
+      ? ['rut responsable','dotacion promedio al corte','vendieron al corte','ventas validas al corte']
+      : ['rut responsable','promedio','vendieron','ventas validas'];
+    if (!teamMonth || (dailyActivation ? teamMonth!==month : date(ws.L8?.v)!==teamMonth) ||
+        !teamEnd || teamMonth>month! || teamEnd<teamStart || teamEnd>end ||
         (teamMonth!==month && teamEnd>=start) ||
-        ['rut responsable','promedio','vendieron','ventas validas'].some((label,index) =>
+        expectedHeaders.some((label,index) =>
           searchName(ws[['AD','AG','AH','AI'][index]+'8']?.v)!==label)) {
       result.errors.push('Equipos debe indicar el mes de productividad, su corte y las columnas de dotación promedio, vendieron y ventas válidas.');
       return result;
@@ -751,7 +761,9 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
       const sold = number(ws['AH'+row]?.v);
       const sales = number(ws['AI'+row]?.v);
       const activation = number(ws['H'+row]?.v);
-      const salesPerExecutive = number(ws['L'+row]?.v);
+      // The visible productivity column can still show the previous closed
+      // month. Use the valid sales from the same cut as the daily activation.
+      const salesPerExecutive = dailyActivation ? undefined : number(ws['L'+row]?.v);
       if (average===undefined || average===0) {
         if (activation!==undefined || salesPerExecutive!==undefined) {
           result.errors.push(`${sheet}, fila ${row}: hay un indicador sin dotación activa promedio.`);
@@ -761,7 +773,8 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
       } else if (average<0 || sold===undefined || !Number.isInteger(sold) || sold<0 ||
           sales===undefined || !Number.isInteger(sales) || sales<sold ||
           activation===undefined || Math.abs(sold/average-activation)>1e-8 ||
-          salesPerExecutive===undefined || Math.abs(sales/average-salesPerExecutive)>1e-8) {
+          (dailyActivation ? sales!==number(ws['AP'+row]?.v)
+            : salesPerExecutive===undefined || Math.abs(sales/average-salesPerExecutive)>1e-8)) {
         result.errors.push(`${sheet}, fila ${row}: activación o ventas por ejecutivo no coincide con su dotación promedio.`);
         continue;
       } else {
