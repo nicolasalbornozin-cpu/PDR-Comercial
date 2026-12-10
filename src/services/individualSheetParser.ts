@@ -799,6 +799,23 @@ function parseCommercialProductivity(book: WorkBook, source: 'production_sellers
     seen.add(key);
     result.records.push({ rut, name, role, row, values });
   }
+  if (!sellers && dailyActivation && searchName(ws.D8?.v)==='dotacion actual') {
+    const coordinators = result.records.filter(record=>record.role==='coordinator');
+    for (const manager of result.records.filter(record=>record.role==='sales_manager')) {
+      const teams = coordinators.filter(team=>searchName(ws['C'+team.row]?.v)===searchName(manager.name));
+      const headcount = teams.reduce((total,team)=>total+(number(ws['D'+team.row]?.v)??0),0);
+      if (!headcount || headcount!==number(ws['D'+manager.row]?.v)) continue;
+      const totals = {teamAverageHeadcount:0,teamSellersWithSales:0,teamValidSales:0};
+      for (const team of teams) {
+        totals.teamAverageHeadcount += Number(team.values.teamAverageHeadcount??0);
+        totals.teamSellersWithSales += Number(team.values.teamSellersWithSales??0);
+        totals.teamValidSales += Number(team.values.teamValidSales??0);
+      }
+      if (totals.teamAverageHeadcount>0 && teams.every(team=>!number(ws['D'+team.row]?.v)||team.values.teamAverageHeadcount!==undefined)) {
+        Object.assign(manager.values,totals);
+      }
+    }
+  }
   if (!result.records.length) result.errors.push(`${sheet} no contiene resultados de productividad.`);
   return result;
 }

@@ -30,6 +30,15 @@ assert.equal(activeSellerSalesDetail(currentTeam,{0:{commercialMonthZeroSales:tr
 assert.equal(teamProductivity({...example,latestByUser:{c1:{teamAverageHeadcount:13.5,teamSellersWithSales:11,teamValidSales:19}}},'c1').activation,'81%');
 assert.equal(teamProductivity(example,'c2').activation,'0%');
 assert.equal(teamProductivity(example,'missing').activation,'Sin dato');
+const withUnitTotals={
+ profiles:[...example.profiles,{id:'j1',role:'sales_manager',active:true,employmentStatus:'active'},
+  {id:'j2',role:'sales_manager',active:true,employmentStatus:'active'}],
+ latestByUser:{...example.latestByUser,j1:{teamAverageHeadcount:38,teamSellersWithSales:9,teamValidSales:15},
+  j2:{teamAverageHeadcount:8,teamSellersWithSales:4,teamValidSales:8}},
+};
+assert.deepEqual(teamProductivity(withUnitTotals,'j1'),{activation:'24%',sales:'0,39',coverage:undefined});
+assert.deepEqual(teamProductivity(withUnitTotals),{activation:'28%',sales:'0,5',coverage:undefined});
+assert.equal(teamProductivity(withUnitTotals,'c1').activation,'70%');
 
 const ws=values=>Object.fromEntries(Object.entries(values).map(([a,v])=>[a,{v}]));
 const teams=ws({E7:'Activación mensual',I7:'Ventas por ejecutivo del equipo',R8:'Negocios mes',H8:'2026-11-01',L8:'2026-11-01',
@@ -61,4 +70,11 @@ assert.deepEqual(parsed.period,{start:'2026-12-05',end:'2026-12-06'});
 assert.deepEqual(parsed.records[0].values,{businesses:14,teamAverageHeadcount:10,teamSellersWithSales:3,teamValidSales:4});
 teams.AP9.v=5;
 assert.ok(parse().errors.some(e=>e.includes('no coincide')));
+Object.assign(teams,ws({D8:'Dotación actual',C9:'Jefatura Ejemplo',D9:10,AP9:4,
+ A10:'Coordinador',B10:'Jefatura Ejemplo',C10:'Jefatura Ejemplo',D10:4,AD10:'12460300-5',R10:1,
+ H10:0.25,AG10:4,AH10:1,AI10:1,AP10:1,D11:14,R11:5}));
+parsed=parse();
+assert.deepEqual(parsed.errors,[]);
+assert.deepEqual(parsed.records.find(r=>r.role==='sales_manager').values,
+ {businesses:5,teamAverageHeadcount:14,teamSellersWithSales:4,teamValidSales:5});
 console.log('PASS: team and manager scope, weighted productivity, workbook fields, zero versus missing data, inactive staff excluded.');

@@ -45,8 +45,15 @@ export function activeSellerSalesDetail(sellers: VisibleProfile[], latest: Dashb
 }
 
 export function teamProductivity(data: DashboardData, scopeId?: string) {
-  const teams = data.profiles.filter(p=>p.role==='coordinator' && p.active && p.employmentStatus==='active' &&
+  const units = data.profiles.filter(p=>p.role==='sales_manager' && p.active && p.employmentStatus==='active' &&
+    (!scopeId || p.id===scopeId));
+  const hasMetrics = (profile: VisibleProfile) => {
+    const metric = data.latestByUser[profile.id];
+    return Boolean(metric?.teamAverageHeadcount && metric.teamSellersWithSales!==undefined && metric.teamValidSales!==undefined);
+  };
+  const coordinators = data.profiles.filter(p=>p.role==='coordinator' && p.active && p.employmentStatus==='active' &&
     (!scopeId || p.id===scopeId || p.salesManagerId===scopeId));
+  const teams = units.length && units.every(hasMetrics) ? units : coordinators;
   let averageHeadcount = 0, sellersWithSales = 0, validSales = 0, covered = 0;
   for (const team of teams) {
     const metric = data.latestByUser[team.id];
