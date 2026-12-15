@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript'), vm = require('node:vm');
 require.extensions['.ts'] = (m, f) => m._compile(ts.transpileModule(fs.readFileSync(f, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, f);
 const { displayPersonName } = require('../src/utils/personName.ts');
-const { seniorTrips, tripPhotos } = require('../src/utils/newsTrips.ts');
+const { newsCoverSlides, seniorTrips, tripPhotos } = require('../src/utils/newsTrips.ts');
 assert.equal(displayPersonName('CAVIERES   PONCE MAURICIO LEONARDO', 'seller'), 'Mauricio Cavieres');
 assert.equal(displayPersonName('FONTALVO FAIRUZ MARINA', 'coordinator'), 'Marina Fontalvo');
 assert.equal(displayPersonName('GABRIEL DE LUCA', 'sales_director'), 'Gabriel De Luca');
@@ -13,6 +13,10 @@ const event = { id: '5', title: 'Últimos eventos', category: 'Eventos recientes
 const articles = [old, recent, event];
 const photos = [{ id: 'a' }, { id: 'b', newsArticleId: '1' }, { id: 'c', newsArticleId: '9' }, { id: 'd', newsArticleId: '5' }];
 assert.deepEqual(seniorTrips(articles).map(x => x.id), ['9', '1']);
+const winner = { id: '12', title: 'Ganadora Bicicleta Hogar de Cristo', category: 'Reconocimientos', featured: true };
+assert.deepEqual(newsCoverSlides([old, recent, event, winner], [recent, old]).map(x => x.id), ['12', '9', '5']);
+assert.deepEqual(newsCoverSlides([{ ...old, featured: true }, recent, event], [recent, old]).map(x => x.id), ['9', '5']);
+assert.deepEqual(newsCoverSlides([{ ...event, featured: true }], []).map(x => x.id), ['5']);
 assert.deepEqual(tripPhotos(articles, photos, recent).map(x => x.id), ['c']);
 assert.deepEqual(tripPhotos(articles, photos, old).map(x => x.id), ['a', 'b']);
 assert.deepEqual(tripPhotos([recent, event], photos, recent).map(x => x.id), ['c']);

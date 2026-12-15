@@ -9,6 +9,7 @@ import { NewsDeleteButton } from '@/components/NewsDeleteButton';
 import { NewsCard } from '@/components/NewsCard';
 import { NewsVideoPreview } from '@/components/NewsArticleVideo';
 import { NewsPhoto, NewsPhotoBackground } from '@/components/NewsPhoto';
+import { NewsPhotoViewer } from '@/components/NewsPhotoViewer';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { SectionHeader } from '@/components/SectionHeader';
 import { newsImages } from '@/data/assets';
@@ -18,13 +19,18 @@ import { newsService } from '@/services/newsService';
 import { colors, radii, shadows, spacing, typography } from '@/theme';
 import { NewsArticle } from '@/types';
 import { canEditNews } from '@/utils/permissions';
-import { seniorTrips, tripPhotos } from '@/utils/newsTrips';
+import { newsCoverSlides, seniorTrips, tripPhotos } from '@/utils/newsTrips';
+
+function isFeaturedPhoto(article: NewsArticle) {
+  return article.featured && article.category === 'Reconocimientos' && article.imageUrl && !article.videoPath;
+}
 
 export default function NewsScreen() {
   const router = useRouter();
   const { authenticatedUser, isPreviewing } = useAuth();
   const { content, error, loading, refresh } = useNewsContent();
   const [composer, setComposer] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<NewsArticle | null>(null);
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState({ key: '', index: 0 });
   const [focused, setFocused] = useState(false);
@@ -32,18 +38,17 @@ export default function NewsScreen() {
   const pager = useRef<ScrollView>(null);
   const canEdit = canEditNews(authenticatedUser?.role) && !isPreviewing;
   const trips = seniorTrips(content.articles);
-  const latestTrip = trips[0];
-  const events = content.articles.filter(article => article.category === 'Eventos recientes').sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))[0];
-  const featured = content.articles.find(article => article.featured);
   const latestMarking = content.articles.filter(article => article.category === 'Última marcación' && article.videoPath)
     .sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id))[0];
-  const slides = [...new Map([latestTrip ?? featured, events].filter((article): article is NewsArticle => Boolean(article)).map(article => [article.id, article])).values()];
+  const slides = newsCoverSlides(content.articles, trips);
   const slideKey = slides.map(article => article.id).join(',');
   const slide = page.key === slideKey ? page.index : 0;
   const novelties = content.articles.filter(article => ['Carreras', 'Novedades'].includes(article.category));
   const others = content.articles.filter(article => !trips.some(trip => trip.id === article.id) && !['Carreras', 'Novedades'].includes(article.category));
   const open = (article: NewsArticle) => {
-    if (article.category === 'Última marcación' && article.videoPath) {
+    if (isFeaturedPhoto(article)) {
+      setSelectedPhoto(article);
+    } else if (article.category === 'Última marcación' && article.videoPath) {
       router.push(`/news/videos?video=${encodeURIComponent(article.id)}`);
     } else if (trips.some(trip => trip.id === article.id)) router.push({ pathname: '/gallery', params: { trip: article.id } });
     else router.push({ pathname: '/news/[id]', params: { id: article.id } });
@@ -82,12 +87,12 @@ export default function NewsScreen() {
               setPage(previous => previous.key === slideKey && previous.index === index ? previous : { key: slideKey, index });
             }}>
             {slides.map((article, index) => <View key={article.id} style={{ width: width || 300 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Ver más: ${article.title}`} onPress={() => open(article)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${isFeaturedPhoto(article) ? 'Abrir fotografía de' : 'Ver más:'} ${article.title}`} onPress={() => open(article)}>
                 <NewsPhotoBackground url={article.imageUrl} fallback={newsImages[article.image as keyof typeof newsImages] ?? newsImages.park} style={styles.cover}>
                   {article.videoPath && focused && index === slide ? <NewsVideoPreview key={article.videoPath} path={article.videoPath} /> : null}
                   <LinearGradient colors={['rgba(9,61,42,0.02)', 'rgba(9,61,42,0.92)']} style={StyleSheet.absoluteFill}/>
                   <View style={styles.badge}><Text style={styles.badgeText}>{trips.some(trip => trip.id === article.id) ? 'PASEO SENIOR' : article.category === 'Eventos recientes' ? 'ÚLTIMOS EVENTOS' : 'DESTACADA'}</Text></View>
-                  <View style={styles.coverCopy}><Text style={styles.coverTitle}>{article.title}</Text><Text style={styles.coverSummary}>{article.summary}</Text><View style={styles.more}><Text style={styles.white}>Ver más</Text><Ionicons name="chevron-forward" color={colors.goldOnDark} size={17}/></View></View>
+                  <View style={styles.coverCopy}><Text style={styles.coverTitle}>{article.title}</Text><Text style={styles.coverSummary}>{article.summary}</Text><View style={styles.more}><Text style={styles.white}>{isFeaturedPhoto(article) ? 'Ver foto' : 'Ver más'}</Text><Ionicons name="chevron-forward" color={colors.goldOnDark} size={17}/></View></View>
                 </NewsPhotoBackground>
               </Pressable>
               {canEdit ? <View style={styles.coverTools}>
@@ -136,6 +141,8 @@ export default function NewsScreen() {
       </View>
     </View>
     {composer ? <NewsArticleComposer onClose={() => setComposer(false)} onPublished={async () => { await refresh(); }}/> : null}
+    {selectedPhoto ? <NewsPhotoViewer initialIndex={0} onClose={() => setSelectedPhoto(null)}
+      photos={[{ id: selectedPhoto.id, title: selectedPhoto.title, imageUrl: selectedPhoto.imageUrl, sortOrder: 0 }]} /> : null}
   </ScreenContainer>;
 }
 const styles = StyleSheet.create({
