@@ -8,7 +8,7 @@ import { colors, shadows, typography } from '@/theme';
 const rules = [
   { icon: 'checkmark-circle-outline', title: 'Ventas emitidas', copy: 'Todas las ventas deben estar emitidas.' },
   { icon: 'shield-checkmark-outline', title: 'Sauce de hasta 30 %', copy: 'La morosidad de tu cartera debe ser igual o inferior al 30 %.' },
-  { icon: 'calendar-outline', title: 'Plazo de ingreso', copy: 'Desde que cantas una venta tienes hasta 4 días para ingresarla. Si el plazo incluye un fin de semana, tienes hasta 6 días.' },
+  { icon: 'calendar-outline', title: 'Plazo de ingreso', copy: 'Desde que cantas una venta tienes hasta 4 días para ingresarla. Si el plazo incluye un fin de semana, tienes hasta 6 días. (este ítem solo aplica a carreras)' },
 ] as const;
 
 export default function RulesScreen() {
@@ -17,7 +17,7 @@ export default function RulesScreen() {
       <View style={styles.frame}>
         <AppHeader />
         <Text accessibilityRole="header" style={styles.title}>Normas y requisitos</Text>
-        <Text style={styles.intro}>Para recibir los premios de carreras, categorizaciones y Senior, debes cumplir estos tres requisitos.</Text>
+        <Text style={styles.intro}>Consulta los requisitos para recibir los premios de carreras, categorizaciones y Senior.</Text>
         <View style={styles.card}>
           {rules.map(({ icon, title, copy }, index) => (
             <View key={title} style={[styles.row, index > 0 && styles.border]}>
