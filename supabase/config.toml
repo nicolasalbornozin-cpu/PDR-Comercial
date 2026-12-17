@@ -442,3 +442,8 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/register-account/deno.json"
 entrypoint = "./functions/register-account/index.ts"
+
+[functions.commercial-notifications]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/commercial-notifications/index.ts"

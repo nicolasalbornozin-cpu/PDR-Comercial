@@ -1,5 +1,5 @@
 import { AppNotices } from '@/components/AppNotices';
-import { Redirect, Stack, useRouter, useSegments } from 'expo-router';
+import { Redirect, Stack, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -10,6 +10,7 @@ import { UpdateController } from '@/components/UpdateController';
 import { AuthProvider } from '@/context/AuthContext';
 import { useAppActivity } from '@/hooks/useAppActivity';
 import { useAuth } from '@/hooks/useAuth';
+import { listenForNotificationTaps } from '@/services/deviceNotifications';
 import { colors } from '@/theme';
 import { hasPilotRestrictions, landingTab } from '@/utils/pilotNavigation';
 
@@ -18,6 +19,13 @@ function RootNavigator() {
   useAppActivity(!isLoading && authMode === 'supabase' ? authenticatedUser?.id : undefined);
   const router = useRouter();
   const segments: readonly string[] = useSegments();
+  const { aviso } = useGlobalSearchParams<{ aviso?: string }>();
+  const noticeAccount = !isLoading && !isPreviewing && authMode === 'supabase' ? authenticatedUser?.id : undefined;
+
+  useEffect(() => {
+    if (!noticeAccount) return;
+    return listenForNotificationTaps(() => router.push('/notifications'));
+  }, [noticeAccount, router]);
 
   useEffect(() => {
     if (Platform.OS === 'web') document.title = 'PDR Comercial';
@@ -27,8 +35,8 @@ function RootNavigator() {
     if (isLoading) return;
     const inAuthGroup = segments[0] === '(auth)';
     if (!user && !inAuthGroup && segments[0] !== 'conditions' && segments[0] !== 'descargar') router.replace('/(auth)/login');
-    if (user && inAuthGroup) router.replace(landingTab(user, isPreviewing));
-  }, [isLoading, isPreviewing, router, segments, user]);
+    if (user && inAuthGroup) router.replace(aviso === '1' && noticeAccount ? '/notifications' : landingTab(user, isPreviewing));
+  }, [aviso, isLoading, isPreviewing, noticeAccount, router, segments, user]);
 
   if (isLoading) {
     return (
@@ -39,7 +47,7 @@ function RootNavigator() {
     );
   }
 
-  const newsOnlyAllowed = segments[0] === 'conditions' || segments[0] === 'descargar' || segments[0] === 'news' || segments[0] === 'gallery' || (segments[0] === '(tabs)' && (segments[1] === 'news' || segments[1] === 'profile'));
+  const newsOnlyAllowed = segments[0] === 'conditions' || segments[0] === 'descargar' || segments[0] === 'news' || segments[0] === 'gallery' || segments[0] === 'notifications' || (segments[0] === '(tabs)' && (segments[1] === 'news' || segments[1] === 'profile'));
   if (user?.role === 'audiovisual' && !newsOnlyAllowed) return <Redirect href="/(tabs)/news" />;
 
   return (
@@ -53,6 +61,8 @@ function RootNavigator() {
           <Stack.Protected guard={Boolean(user) && user?.role !== 'audiovisual' && !hasPilotRestrictions(user, isPreviewing)}>
             <Stack.Screen name="goals" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="team" options={{ animation: 'slide_from_right' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={Boolean(noticeAccount)}>
             <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
           </Stack.Protected>
           <Stack.Screen name="conditions" options={{ animation: 'slide_from_right' }} />

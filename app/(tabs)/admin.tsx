@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
 import { AdminConnectionActivity } from '@/components/AdminConnectionActivity';
+import { AdminNotifications } from '@/components/AdminNotifications';
 import { AppButton } from '@/components/Buttons';
 import { FormField } from '@/components/FormField';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -18,7 +19,7 @@ import { AdminUser, employmentStatusLabels, PasswordResetRequest, roleLabels, Us
 import { formatRut } from '@/utils/rut';
 import { landingTab } from '@/utils/pilotNavigation';
 
-type AdminSection = 'uploads' | 'users' | 'resets' | 'connections';
+type AdminSection = 'uploads' | 'users' | 'resets' | 'connections' | 'notices';
 
 const roles: UserRole[] = ['seller', 'coordinator', 'sales_manager', 'commercial_manager', 'sales_director', 'audiovisual', 'admin'];
 export default function AdminScreen() {
@@ -160,6 +161,7 @@ function AdminDashboard() {
               ['users', 'Cuentas'],
               ['resets', `Accesos${pending.length ? ` (${pending.length})` : ''}`],
               ['connections', 'Conexiones'],
+              ['notices', 'Avisos'],
             ] as [AdminSection, string][]).map(([value, label]) => (
               <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected: section === value}}
                 disabled={busy} onPress={() => { setSection(value); clearFeedback(); setResetTarget(null); if (value === 'resets') void refreshUsers(); }} style={[styles.tab, section === value && styles.tabActive]}>
@@ -181,6 +183,7 @@ function AdminDashboard() {
 
           {section === 'uploads' ? <><AppUpdateStatus/><IndependentSheetUpload /></> : null}
           {section === 'connections' ? <AdminConnectionActivity /> : null}
+          {section === 'notices' ? <AdminNotifications /> : null}
 
           {section === 'users' ? (
             <>

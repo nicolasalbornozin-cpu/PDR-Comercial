@@ -1,17 +1,79 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ComponentProps, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AppButton } from '@/components/Buttons';
 import { DetailHeader } from '@/components/DetailHeader';
+import { MascotMessage } from '@/components/MascotMessage';
 import { ScreenContainer } from '@/components/ScreenContainer';
-import { activities } from '@/data/mockData';
+import { useAuth } from '@/hooks/useAuth';
+import { disableDeviceNotifications, enableDeviceNotifications, supportsDeviceNotifications } from '@/services/deviceNotifications';
+import { notificationService, type Notice } from '@/services/notificationService';
 import { colors, radii, shadows, spacing, typography } from '@/theme';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+const stamp = new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago' });
 
 export default function NotificationsScreen() {
-  const [readIds, setReadIds] = useState<string[]>([]);
-  const allRead = readIds.length === activities.length;
+  const { authenticatedUser } = useAuth();
+  return <NoticeInbox key={authenticatedUser?.id} />;
+}
+
+function NoticeInbox() {
+  const [notices, setNotices] = useState<Notice[]>();
+  const [loadError, setLoadError] = useState('');
+  const [pushError, setPushError] = useState('');
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const supported = supportsDeviceNotifications();
+  const unread = notices?.some(notice => !notice.read_at);
+
+  const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
+    try {
+      const items = await notificationService.list();
+      if (isCurrent()) { setNotices(items); setLoadError(''); }
+    } catch {
+      if (isCurrent()) setLoadError('No se pudieron cargar los avisos.');
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    const load = () => void refresh(() => live);
+    load();
+    if (supported) {
+      void notificationService.deviceEnabled().then(value => { if (live) setPushEnabled(value); }).catch(() => {});
+    }
+    const timer = setInterval(() => { if (AppState.currentState === 'active') load(); }, 30000);
+    const foreground = AppState.addEventListener('change', state => { if (state === 'active') load(); });
+    return () => { live = false; clearInterval(timer); foreground.remove(); };
+  }, [refresh, supported]));
+
+  async function togglePush() {
+    if (saving) return;
+    setSaving(true);
+    setPushError('');
+    try {
+      if (pushEnabled) await disableDeviceNotifications();
+      else await enableDeviceNotifications();
+      setPushEnabled(!pushEnabled);
+    } catch (error) {
+      setPushError(error instanceof Error ? error.message : 'No fue posible guardar el permiso.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function markRead(id?: number) {
+    try {
+      await notificationService.markRead(id);
+      const readAt = new Date().toISOString();
+      setNotices(items => items?.map(notice => (id === undefined || notice.id === id) && !notice.read_at
+        ? { ...notice, read_at: readAt } : notice));
+    } catch {
+      setLoadError('No se pudo marcar el aviso como leído.');
+    }
+  }
 
   return (
     <ScreenContainer contentContainerStyle={styles.page} edges={['top', 'left', 'right', 'bottom']}>
@@ -21,29 +83,39 @@ export default function NotificationsScreen() {
           <View style={styles.titleRow}>
             <View>
               <Text style={styles.title}>Notificaciones</Text>
-              <Text style={styles.subtitle}>{allRead ? 'Estás al día' : `${activities.length - readIds.length} novedades sin leer`}</Text>
+              {notices?.length ? <Text style={styles.subtitle}>{unread ? 'Tienes avisos sin leer' : 'Estás al día'}</Text> : null}
             </View>
-            <Pressable onPress={() => setReadIds(activities.map((activity) => activity.id))} style={styles.readAll}>
+            {unread ? <Pressable accessibilityRole="button" onPress={() => void markRead()} style={styles.readAll}>
               <Text style={styles.readAllText}>Marcar leídas</Text>
-            </Pressable>
+            </Pressable> : null}
           </View>
         </View>
 
         <View style={styles.list}>
-          {activities.map((activity) => {
-            const isRead = readIds.includes(activity.id);
-            return (
-              <Pressable key={activity.id} onPress={() => setReadIds((current) => current.includes(activity.id) ? current : [...current, activity.id])} style={[styles.card, !isRead && styles.unread]}>
-                <View style={styles.icon}><Ionicons color={colors.secondary} name={activity.icon as IconName} size={21} /></View>
+          {supported ? (
+            <AppButton label={pushEnabled ? 'Desactivar avisos en este dispositivo' : 'Activar avisos en este dispositivo'}
+              icon={pushEnabled ? 'notifications-off-outline' : 'notifications-outline'} variant="secondary"
+              loading={saving} onPress={() => void togglePush()} />
+          ) : <Text style={styles.subtitle}>{Platform.OS === 'web'
+            ? 'Puedes leer los avisos aquí. En iPhone, agrega PDR Comercial a la pantalla de inicio para activarlos fuera de la web.'
+            : 'Puedes leer los avisos aquí. La recepción con la app cerrada requiere una APK con avisos push.'}</Text>}
+          {pushError ? <MascotMessage>{pushError}</MascotMessage> : null}
+          {loadError ? <><MascotMessage>{loadError}</MascotMessage>
+            <AppButton label="Reintentar" variant="secondary" onPress={() => void refresh()} /></> : null}
+          {!notices && !loadError ? <ActivityIndicator color={colors.primary} /> : null}
+          {notices?.length === 0 && !loadError ? <Text style={styles.subtitle}>Todavía no tienes avisos.</Text> : null}
+          {notices?.map(notice => (
+              <Pressable key={notice.id} accessibilityRole="button" onPress={() => void markRead(notice.id)}
+                style={[styles.card, !notice.read_at && styles.unread]}>
+                <View style={styles.icon}><Ionicons color={colors.secondary} name="notifications-outline" size={21} /></View>
                 <View style={styles.content}>
-                  <Text style={styles.cardTitle}>{activity.title}</Text>
-                  <Text style={styles.description}>{activity.description}</Text>
-                  <Text style={styles.date}>{activity.relativeDate}</Text>
+                  <Text style={styles.cardTitle}>{notice.title}</Text>
+                  <Text style={styles.description}>{notice.body}</Text>
+                  <Text style={styles.date}>{stamp.format(new Date(notice.created_at))}</Text>
                 </View>
-                {!isRead ? <View style={styles.dot} /> : null}
+                {!notice.read_at ? <View style={styles.dot} /> : null}
               </Pressable>
-            );
-          })}
+          ))}
         </View>
       </View>
     </ScreenContainer>

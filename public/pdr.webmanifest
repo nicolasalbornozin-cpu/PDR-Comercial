@@ -1,0 +1,13 @@
+{
+  "name": "PDR Comercial",
+  "short_name": "PDR Comercial",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0E563A",
+  "background_color": "#F8FAF8",
+  "icons": [
+    { "src": "/notification-icon.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any" }
+  ]
+}

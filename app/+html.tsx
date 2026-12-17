@@ -8,6 +8,8 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta content="width=device-width, initial-scale=1" name="viewport" />
         <meta content="#0E563A" name="theme-color" />
+        <link rel="manifest" href="/pdr.webmanifest" />
+        <link rel="apple-touch-icon" href="/notification-icon.png" />
         <meta content="Panel comercial móvil de Parque del Recuerdo" name="description" />
         <title>PDR Comercial</title>
         <ScrollViewStyleReset />

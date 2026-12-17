@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { supabase } from '@/services/supabase';
 
 import { authService } from '@/services/authService';
+import { disableDeviceNotifications } from '@/services/deviceNotifications';
 import { clearNewsImageCache } from '@/services/newsService';
 import { resetNewsContentCache } from '@/hooks/useNewsContent';
 import { User } from '@/types';
@@ -84,6 +85,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     setIsLoading(true);
     try {
+      await disableDeviceNotifications().catch(() => {});
       await authService.signOut();
       clearNewsImageCache();
       resetNewsContentCache();
