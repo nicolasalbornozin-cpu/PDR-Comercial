@@ -81,7 +81,8 @@ function RootNavigator() {
           <Stack.Screen name="news/[id]" options={{ animation: 'slide_from_right' }} />
         </Stack>
         <PreviewModeBanner />
-        {authenticatedUser && <AppNotices key={authenticatedUser.id} accountId={authenticatedUser.id} />}
+        {authenticatedUser && <AppNotices key={authenticatedUser.id} accountId={authenticatedUser.id}
+          offerWebPush={Platform.OS === 'web' && Boolean(noticeAccount)} />}
       </View>
     </>
   );
