@@ -164,7 +164,12 @@ Deno.serve(async (request) => {
       return jsonResponse({ ok: true, userId: created.user.id });
     }
 
-    if (body.action === 'issueRecoveryCode') {
+    if (body.action === 'issueRecoveryCode' || body.action === 'approveRecovery') {
+      const approving = body.action === 'approveRecovery';
+      const requestId = String(body.requestId ?? '');
+      if (approving && !/^[0-9a-f-]{36}$/i.test(requestId)) {
+        return jsonResponse({ error: 'La solicitud no es válida.' }, 400);
+      }
       const userId = String(body.userId ?? '');
       const { data: target, error: targetError } = await admin
         .from('profiles')
@@ -182,17 +187,43 @@ Deno.serve(async (request) => {
         return jsonResponse({ error: 'No se pudo verificar la cuenta asociada al RUT.' }, 400);
       }
 
-      const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'recovery', email });
-      if (linkError || !link.properties?.email_otp) {
-        return jsonResponse({ error: 'No fue posible generar el código. Inténtalo nuevamente.' }, 400);
+      const claimedAt = new Date().toISOString();
+      let noticeAvailable = false;
+      if (approving) {
+        const { data, error } = await admin.from('password_reset_requests')
+          .update({ handled_by: callerProfile.id, handled_at: claimedAt })
+          .eq('id', requestId).eq('user_id', target.id).eq('status', 'pending')
+          .or(`handled_at.is.null,handled_at.lt.${new Date(Date.now() - 120_000).toISOString()}`)
+          .select('notice_id').maybeSingle();
+        if (error) throw error;
+        if (!data) return jsonResponse({ error: 'La solicitud ya fue atendida o se está procesando.' }, 409);
+        noticeAvailable = Boolean(data.notice_id);
       }
 
+      let code: string;
+      try {
+        const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+        if (linkError || !link.properties?.email_otp) throw new Error('No se pudo emitir el código.');
+        code = link.properties.email_otp;
+        if (approving) {
+          const { data, error } = await admin.from('password_reset_requests')
+            .update({ status: 'resolved', approved_at: new Date().toISOString() })
+            .eq('id', requestId).eq('status', 'pending').eq('handled_at', claimedAt).select('id').maybeSingle();
+          if (error || !data) throw new Error('No se pudo registrar la aprobación.');
+        }
+      } catch {
+        if (approving) {
+          await admin.from('password_reset_requests').update({ handled_by: null, handled_at: null })
+            .eq('id', requestId).eq('status', 'pending').eq('handled_at', claimedAt);
+        }
+        return jsonResponse({ error: 'No fue posible aprobar la recuperación. Inténtalo nuevamente.' }, 503);
+      }
       await admin.from('admin_audit_logs').insert({
         admin_id: callerProfile.id,
-        action: 'password_recovery_code_issued',
+        action: approving ? 'password_recovery_approved' : 'password_recovery_code_issued',
         target_user_id: target.id,
       });
-      const response = jsonResponse({ ok: true, code: link.properties.email_otp });
+      const response = jsonResponse({ ok: true, code, noticeAvailable });
       response.headers.set('Cache-Control', 'no-store');
       return response;
     }

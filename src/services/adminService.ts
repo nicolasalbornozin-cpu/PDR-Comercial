@@ -67,6 +67,12 @@ export const adminService = {
     return result.code;
   },
 
+  async approveRecovery(requestId: string, userId: string) {
+    const result = await invokeAdmin<{ code: string; noticeAvailable: boolean }>({ action: 'approveRecovery', requestId, userId });
+    if (!/^\d{6,10}$/.test(result?.code ?? '')) throw new Error('No fue posible generar el código de recuperación.');
+    return result;
+  },
+
   async setActive(userId: string, active: boolean): Promise<void> {
     await invokeAdmin({ action: 'setActive', userId, active });
   },

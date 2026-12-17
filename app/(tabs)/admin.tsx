@@ -42,8 +42,7 @@ function AdminDashboard() {
   const [supervisorRut, setSupervisorRut] = useState('');
   const [salesManagerRut, setSalesManagerRut] = useState('');
 
-  const [resetTarget, setResetTarget] = useState<AdminUser | null>(null);
-  const [newPassword, setNewPassword] = useState('');
+  const [resetTarget, setResetTarget] = useState<{ account: AdminUser; request: PasswordResetRequest } | null>(null);
   const [recoveryCode, setRecoveryCode] = useState<{ name: string; code: string } | null>(null);
 
   async function refreshUsers() {
@@ -124,18 +123,21 @@ function AdminDashboard() {
     }
   }
 
-  async function resetPassword() {
-    if (!resetTarget) return;
+  async function approveRecovery() {
+    if (!resetTarget || busy) return;
     clearFeedback();
     setBusy(true);
     try {
-      await adminService.resetPassword(resetTarget.id, newPassword);
-      setMessage(`Contraseña restablecida para ${resetTarget.name}.`);
+      const { account, request } = resetTarget;
+      const { code, noticeAvailable } = await adminService.approveRecovery(request.id, account.id);
+      setRecoveryCode({ name: account.name, code });
+      setMessage(noticeAvailable
+        ? 'Solicitud aprobada. El aviso aparecerá en el dispositivo desde el que se hizo la solicitud.'
+        : 'Solicitud aprobada. La persona puede usar el código desde «¿Olvidaste tu contraseña?».');
       setResetTarget(null);
-      setNewPassword('');
       await refreshUsers();
     } catch (resetError) {
-      setError(resetError instanceof Error ? resetError.message : 'No fue posible restablecer la contraseña.');
+      setError(resetError instanceof Error ? resetError.message : 'No fue posible aprobar la recuperación.');
     } finally {
       setBusy(false);
     }
@@ -159,7 +161,7 @@ function AdminDashboard() {
               ['connections', 'Conexiones'],
             ] as [AdminSection, string][]).map(([value, label]) => (
               <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected: section === value}}
-                disabled={busy} onPress={() => { setSection(value); clearFeedback(); }} style={[styles.tab, section === value && styles.tabActive]}>
+                disabled={busy} onPress={() => { setSection(value); clearFeedback(); setResetTarget(null); if (value === 'resets') void refreshUsers(); }} style={[styles.tab, section === value && styles.tabActive]}>
                 <Text style={[styles.tabText, section === value && styles.tabTextActive]}>{label}</Text>
               </Pressable>
             ))}
@@ -167,11 +169,11 @@ function AdminDashboard() {
 
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {message ? <Text accessibilityRole="alert" style={styles.success}>{message}</Text> : null}
-          {section === 'users' && recoveryCode ? (
+          {recoveryCode ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Código para {recoveryCode.name}</Text>
               <Text selectable style={styles.cardTitle}>{recoveryCode.code}</Text>
-              <Text style={styles.cardText}>Entrégalo en privado. Se puede usar una sola vez.</Text>
+              <Text style={styles.cardText}>Entrega el código en privado después de verificar la identidad de la persona. Se usa una sola vez junto con su RUT.</Text>
               <AppButton label="Ocultar código" variant="secondary" onPress={() => setRecoveryCode(null)} />
             </View>
           ) : null}
@@ -234,17 +236,16 @@ function AdminDashboard() {
                     <Text style={styles.accountName}>{account.name}</Text>
                     <Text style={styles.accountMeta}>{formatRut(account.rut)} · {request.requestCount} solicitud(es)</Text>
                   </View>
-                  <Pressable onPress={() => { setResetTarget(account); setNewPassword(''); }} style={styles.resetButton}>
-                    <Text style={styles.resetText}>Restablecer</Text>
+                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => setResetTarget({ account, request })} style={styles.resetButton}>
+                    <Text style={styles.resetText}>Restablecer cuenta</Text>
                   </Pressable>
                 </View>
               ))}
               {resetTarget ? (
                 <View style={styles.resetForm}>
-                  <Text style={styles.cardText}>Nueva contraseña permanente para {resetTarget.name}</Text>
-                  <FormField icon="lock-closed-outline" label="Nueva contraseña" onChangeText={setNewPassword} password placeholder="8+ caracteres, mayúscula, minúscula y número" value={newPassword} />
-                  <AppButton disabled={!newPassword} label="Guardar nueva contraseña" loading={busy} onPress={resetPassword} />
-                  <AppButton label="Cancelar" onPress={() => setResetTarget(null)} variant="secondary" />
+                  <Text style={styles.cardText}>¿Aprobar la recuperación para {resetTarget.account.name}? Después de verificar su identidad, comparte el código para que pueda elegir su contraseña.</Text>
+                  <AppButton label="Aceptar recuperación" loading={busy} onPress={approveRecovery} />
+                  <AppButton disabled={busy} label="Cancelar" onPress={() => setResetTarget(null)} variant="secondary" />
                 </View>
               ) : null}
             </View>

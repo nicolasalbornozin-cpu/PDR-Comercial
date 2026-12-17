@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BrandLogo } from '@/components/BrandLogo';
 import { AppButton } from '@/components/Buttons';
@@ -28,9 +28,36 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [recoveryApproved, setRecoveryApproved] = useState(false);
   const matching = newPassword.length > 0 && newPassword === confirmation;
   const readyToRecover = matching && isStrongRegistrationPassword(newPassword) && /^\d{6,10}$/.test(recoveryCode.trim());
   const title = mode === 'recover' ? 'Restablecer contraseña' : mode === 'request' ? 'Solicitar recuperación' : 'Bienvenido';
+
+  useEffect(() => {
+    if (authMode !== 'supabase') return;
+    let mounted = true;
+    let checking = false;
+    async function refresh() {
+      if (checking || AppState.currentState !== 'active') return;
+      checking = true;
+      try {
+        const approved = await authService.hasApprovedRecovery();
+        if (mounted && approved !== null) setRecoveryApproved(approved);
+      } catch {
+        // A storage or connection error can be retried on the next refresh.
+      } finally {
+        checking = false;
+      }
+    }
+    void refresh();
+    const poll = setInterval(() => void refresh(), 20_000);
+    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
+    return () => {
+      mounted = false;
+      clearInterval(poll);
+      foreground.remove();
+    };
+  }, [authMode]);
 
   function changeMode(next: typeof mode) {
     setPassword('');
@@ -71,7 +98,7 @@ export default function LoginScreen() {
     setMessage('');
     try {
       await requestPasswordReset(rut);
-      setMessage('Si el RUT tiene una cuenta activa, la solicitud quedó registrada.');
+      setMessage('Si tu cuenta está activa, recibiremos la solicitud. Una vez aprobada, verás un aviso en la pantalla de inicio de sesión de este dispositivo.');
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'No fue posible registrar la solicitud.');
     } finally {
@@ -85,6 +112,7 @@ export default function LoginScreen() {
     setError('');
     try {
       await authService.recoverPassword(rut, recoveryCode, newPassword, confirmation);
+      setRecoveryApproved(false);
       changeMode('login');
       setMessage('Contraseña actualizada. Inicia sesión con tu RUT y tu nueva contraseña.');
     } catch (recoveryError) {
@@ -110,6 +138,12 @@ export default function LoginScreen() {
               : mode === 'request' ? 'Envía una solicitud al administrador usando tu RUT.' : 'Ingresa con tu RUT sin puntos ni guion'}
           </Text>
           <View style={styles.form}>
+            {recoveryApproved ? (
+              <View style={styles.notice} accessibilityLiveRegion="polite">
+                <Text style={styles.match}>Tu solicitud de recuperación fue aprobada.</Text>
+                {mode !== 'recover' ? <AppButton label="Crear nueva contraseña" onPress={() => changeMode('recover')} variant="secondary" /> : null}
+              </View>
+            ) : null}
             <FormField
               autoCapitalize="characters"
               autoComplete="off"
@@ -184,6 +218,7 @@ const styles = StyleSheet.create({
   form: { gap: 15, marginTop: 24 },
   error: { color: colors.danger, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
   match: { color: colors.success, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
+  notice: { backgroundColor: colors.softGreen, borderRadius: radii.md, gap: spacing.sm, padding: spacing.md },
   success: { backgroundColor: colors.softGreen, borderRadius: radii.sm, color: colors.success, fontFamily: typography.sans, fontSize: 12, lineHeight: 17, padding: spacing.md },
   forgotButton: { alignItems: 'center', paddingVertical: spacing.sm },
   link: { color: colors.primary, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },

@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { currentUser, demoAdminUser } from '@/data/mockData';
 import { createRecoveryClient, isSupabaseConfigured, supabase } from '@/services/supabase';
 import { EmploymentStatus, User, UserRole } from '@/types';
@@ -7,6 +9,7 @@ import { registrationValidation } from '@/utils/registration';
 import { individualSheetService, WorkerRow, workerUser } from './individualSheetService';
 
 const authMode: 'demo' | 'supabase' = isSupabaseConfigured ? 'supabase' : 'demo';
+const recoveryReceiptKey = 'pdr.recovery-notice-receipt';
 
 interface ProfileRow {
   id: string;
@@ -156,10 +159,23 @@ export const authService = {
       await new Promise((resolve) => setTimeout(resolve, 350));
       return;
     }
-    const { error } = await supabase.functions.invoke('password-reset-request', {
-      body: { rut: normalizeRut(rut) },
+    const receipt = await AsyncStorage.getItem(recoveryReceiptKey);
+    const { data, error } = await supabase.functions.invoke('password-reset-request', {
+      body: { rut: normalizeRut(rut), receipt },
     });
     if (error) throw new Error('No fue posible registrar la solicitud. Inténtalo nuevamente.');
+    if (typeof data?.receipt === 'string') await AsyncStorage.setItem(recoveryReceiptKey, data.receipt);
+  },
+
+  async hasApprovedRecovery(): Promise<boolean | null> {
+    if (!supabase) return false;
+    const receipt = await AsyncStorage.getItem(recoveryReceiptKey);
+    if (!receipt) return false;
+    const { data, error } = await supabase.functions.invoke('password-reset-request', {
+      body: { action: 'status', receipt },
+    });
+    if (error || typeof data?.approved !== 'boolean') return null;
+    return data.approved;
   },
 
   async recoverPassword(rut: string, code: string, password: string, confirmation: string): Promise<void> {
@@ -187,6 +203,7 @@ export const authService = {
       if (result.error) {
         throw new Error('No fue posible guardar la contraseña. Solicita un nuevo código al administrador.');
       }
+      await AsyncStorage.removeItem(recoveryReceiptKey).catch(() => undefined);
     } finally {
       await recovery.auth.signOut().catch(() => undefined);
     }
