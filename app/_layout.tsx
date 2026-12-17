@@ -1,7 +1,7 @@
 import { AppNotices } from '@/components/AppNotices';
 import { Redirect, Stack, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { BrandLogo } from '@/components/BrandLogo';
@@ -20,6 +20,7 @@ function RootNavigator() {
   const router = useRouter();
   const segments: readonly string[] = useSegments();
   const { aviso } = useGlobalSearchParams<{ aviso?: string }>();
+  const openNoticeAfterLogin = useRef(false);
   const noticeAccount = !isLoading && !isPreviewing && authMode === 'supabase' ? authenticatedUser?.id : undefined;
 
   useEffect(() => {
@@ -28,14 +29,22 @@ function RootNavigator() {
   }, [noticeAccount, router]);
 
   useEffect(() => {
-    if (Platform.OS === 'web') document.title = 'PDR Comercial';
-  }, []);
+    if (Platform.OS === 'web') {
+      document.title = 'PDR Comercial';
+      if (new URLSearchParams(window.location.search).get('aviso') === '1') openNoticeAfterLogin.current = true;
+    }
+    if (aviso === '1') openNoticeAfterLogin.current = true;
+  }, [aviso]);
 
   useEffect(() => {
     if (isLoading) return;
     const inAuthGroup = segments[0] === '(auth)';
+    if (noticeAccount && openNoticeAfterLogin.current) {
+      if (segments[0] === 'notifications') openNoticeAfterLogin.current = false;
+      else { router.replace('/notifications'); return; }
+    }
     if (!user && !inAuthGroup && segments[0] !== 'conditions' && segments[0] !== 'descargar') router.replace('/(auth)/login');
-    if (user && inAuthGroup) router.replace(aviso === '1' && noticeAccount ? '/notifications' : landingTab(user, isPreviewing));
+    if (user && inAuthGroup) router.replace(landingTab(user, isPreviewing));
   }, [aviso, isLoading, isPreviewing, noticeAccount, router, segments, user]);
 
   if (isLoading) {
@@ -47,7 +56,7 @@ function RootNavigator() {
     );
   }
 
-  const newsOnlyAllowed = segments[0] === 'conditions' || segments[0] === 'descargar' || segments[0] === 'news' || segments[0] === 'gallery' || segments[0] === 'notifications' || (segments[0] === '(tabs)' && (segments[1] === 'news' || segments[1] === 'profile'));
+  const newsOnlyAllowed = segments[0] === 'conditions' || segments[0] === 'descargar' || segments[0] === 'news' || segments[0] === 'gallery' || segments[0] === 'notifications' || (segments[0] === '(auth)' && aviso === '1') || (segments[0] === '(tabs)' && (segments[1] === 'news' || segments[1] === 'profile'));
   if (user?.role === 'audiovisual' && !newsOnlyAllowed) return <Redirect href="/(tabs)/news" />;
 
   return (

@@ -8,7 +8,7 @@ import { DetailHeader } from '@/components/DetailHeader';
 import { MascotMessage } from '@/components/MascotMessage';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { useAuth } from '@/hooks/useAuth';
-import { disableDeviceNotifications, enableDeviceNotifications, supportsDeviceNotifications } from '@/services/deviceNotifications';
+import { disableDeviceNotifications, enableDeviceNotifications, prepareBrowserPush, supportsDeviceNotifications } from '@/services/deviceNotifications';
 import { notificationService, type Notice } from '@/services/notificationService';
 import { colors, radii, shadows, spacing, typography } from '@/theme';
 
@@ -24,6 +24,9 @@ function NoticeInbox() {
   const [loadError, setLoadError] = useState('');
   const [pushError, setPushError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [browserPush, setBrowserPush] = useState<Awaited<ReturnType<typeof prepareBrowserPush>>>();
+  const [preparing, setPreparing] = useState(false);
+  const [retryPush, setRetryPush] = useState(0);
   const [saving, setSaving] = useState(false);
   const supported = supportsDeviceNotifications();
   const unread = notices?.some(notice => !notice.read_at);
@@ -43,11 +46,19 @@ function NoticeInbox() {
     load();
     if (supported) {
       void notificationService.deviceEnabled().then(value => { if (live) setPushEnabled(value); }).catch(() => {});
+      if (Platform.OS === 'web') {
+        setPreparing(true);
+        setPushError('');
+        void prepareBrowserPush()
+          .then(value => { if (live) setBrowserPush(value); })
+          .catch(() => { if (live) setPushError('No se pudo preparar la recepción de avisos en este navegador.'); })
+          .finally(() => { if (live) setPreparing(false); });
+      }
     }
     const timer = setInterval(() => { if (AppState.currentState === 'active') load(); }, 30000);
     const foreground = AppState.addEventListener('change', state => { if (state === 'active') load(); });
     return () => { live = false; clearInterval(timer); foreground.remove(); };
-  }, [refresh, supported]));
+  }, [refresh, retryPush, supported]));
 
   async function togglePush() {
     if (saving) return;
@@ -55,7 +66,7 @@ function NoticeInbox() {
     setPushError('');
     try {
       if (pushEnabled) await disableDeviceNotifications();
-      else await enableDeviceNotifications();
+      else await enableDeviceNotifications(browserPush);
       setPushEnabled(!pushEnabled);
     } catch (error) {
       setPushError(error instanceof Error ? error.message : 'No fue posible guardar el permiso.');
@@ -95,7 +106,10 @@ function NoticeInbox() {
           {supported ? (
             <AppButton label={pushEnabled ? 'Desactivar avisos en este dispositivo' : 'Activar avisos en este dispositivo'}
               icon={pushEnabled ? 'notifications-off-outline' : 'notifications-outline'} variant="secondary"
-              loading={saving} onPress={() => void togglePush()} />
+              loading={saving || preparing} onPress={() => {
+                if (Platform.OS === 'web' && !browserPush && !pushEnabled) setRetryPush(value => value + 1);
+                else void togglePush();
+              }} />
           ) : <Text style={styles.subtitle}>{Platform.OS === 'web'
             ? 'Puedes leer los avisos aquí. En iPhone, agrega PDR Comercial a la pantalla de inicio para activarlos fuera de la web.'
             : 'Puedes leer los avisos aquí. La recepción con la app cerrada requiere una APK con avisos push.'}</Text>}

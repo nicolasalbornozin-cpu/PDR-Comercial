@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { notificationService } from './notificationService';
 
 const workerPath = '/notification-worker.js';
+type BrowserPush = { worker: ServiceWorkerRegistration; applicationServerKey: Uint8Array<ArrayBuffer> };
 let native: Promise<typeof import('expo-notifications')> | undefined;
 
 function nativeNotifications() {
@@ -19,20 +20,28 @@ export function supportsDeviceNotifications() {
   return Platform.OS === 'android' && Boolean(requireOptionalNativeModule('ExpoPushTokenManager'));
 }
 
-export async function enableDeviceNotifications() {
+export async function prepareBrowserPush(): Promise<BrowserPush> {
+  const [{ publicKey }] = await Promise.all([
+    notificationService.publicKey(),
+    navigator.serviceWorker.register(workerPath),
+  ]);
+  const worker = await navigator.serviceWorker.ready;
+  const alphabet = publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(publicKey.length / 4) * 4, '=');
+  return { worker, applicationServerKey: Uint8Array.from(atob(alphabet), character => character.charCodeAt(0)) };
+}
+
+export async function enableDeviceNotifications(browser?: BrowserPush) {
   if (Platform.OS === 'web') {
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') throw Error('Activa el permiso de notificaciones del sitio para recibir avisos.');
-    const [{ publicKey }] = await Promise.all([
-      notificationService.publicKey(),
-      navigator.serviceWorker.register(workerPath),
-    ]);
-    const worker = await navigator.serviceWorker.ready;
-    const alphabet = publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(publicKey.length / 4) * 4, '=');
-    const applicationServerKey = Uint8Array.from(atob(alphabet), character => character.charCodeAt(0));
-    const subscription = await worker.pushManager.getSubscription() ?? await worker.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey,
+    if (!browser) throw Error('Espera a que el navegador prepare los avisos.');
+    if (Notification.permission === 'denied') throw Error('Activa el permiso de notificaciones del sitio para recibir avisos.');
+    // Safari requires subscribe() to run directly in the gesture handler.
+    const subscription = await browser.worker.pushManager.subscribe({
+      userVisibleOnly: true, applicationServerKey: browser.applicationServerKey,
+    }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        throw Error('Permite las notificaciones del sitio para recibir avisos.');
+      }
+      throw Error('El navegador no pudo activar los avisos. Vuelve a intentarlo.');
     });
     await notificationService.registerDevice({
       channel: 'web', address: subscription.endpoint, keys: subscription.toJSON().keys,
