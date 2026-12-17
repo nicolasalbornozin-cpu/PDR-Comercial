@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, ImageBackground, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BrandLogo } from '@/components/BrandLogo';
 import { AppButton } from '@/components/Buttons';
@@ -157,7 +157,14 @@ export default function LoginScreen() {
               value={rut}
             />
             {mode === 'login' ? (
-              <FormField icon="lock-closed-outline" label="Contraseña" onChangeText={setPassword} password placeholder="••••••••" value={password} />
+              <>
+                <FormField icon="lock-closed-outline" label="Contraseña" onChangeText={setPassword} password placeholder="••••••••" value={password} />
+                {Platform.OS === 'web' ? (
+                  <Text style={styles.notificationTip}>
+                    Para activar las notificaciones en <Text style={styles.notificationDevice}>iPhone o iPad</Text>, primero debes agregar PDR Comercial a la pantalla de inicio desde Safari y abrirlo desde ese ícono. La web te mostrará los pasos.
+                  </Text>
+                ) : null}
+              </>
             ) : null}
             {mode === 'recover' ? (
               <>
@@ -216,6 +223,8 @@ const styles = StyleSheet.create({
   title: { color: colors.primary, fontFamily: typography.serif, fontSize: 34, fontWeight: '600' },
   subtitle: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 14, marginTop: 4 },
   form: { gap: 15, marginTop: 24 },
+  notificationTip: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 13, lineHeight: 19 },
+  notificationDevice: { fontWeight: '700' },
   error: { color: colors.danger, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
   match: { color: colors.success, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
   notice: { backgroundColor: colors.softGreen, borderRadius: radii.md, gap: spacing.sm, padding: spacing.md },
