@@ -7,12 +7,38 @@ const element = (type, props) => ({ type, props: props ?? {} });
 const code = ts.transpileModule(fs.readFileSync('app/(tabs)/ranking.tsx', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
+const serviceCode = ts.transpileModule(fs.readFileSync('src/services/snapshotService.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
 
 function harness(role) {
   const values = [], effects = [], pendingEffects = [], requests = [];
   let cursor = 0, effectCursor = 0;
   const user = { id: 'ranking-viewer', role };
   const output = {};
+  const service = {};
+  const query = {
+    select() { return this; }, eq() { return this; }, order() { return this; }, limit() { return this; },
+    async maybeSingle() { return { data: null }; },
+  };
+  vm.runInNewContext(serviceCode, {
+    exports: service,
+    require(id) {
+      if (id === '@/services/supabase') return { supabase: {
+        from: () => query,
+        async rpc(name, args) {
+          if (name === 'ranking_executive_count') return { data: 1 };
+          const previous = args.p_slot === 'previous';
+          const data = args.p_mode === 'teams'
+            ? [{ value: previous ? 300 : 200, isCurrentUser: true }]
+            : [{ value: previous ? 10000 : 6576.92, isCurrentUser: role === 'sales_manager' },
+              { value: previous ? 8000 : 7222.42 }, { value: previous ? 9000 : 2730.17 }];
+          return { data };
+        },
+      } };
+      return {};
+    },
+  });
   vm.runInNewContext(code, {
     exports: output,
     require(id) {
@@ -45,7 +71,8 @@ function harness(role) {
           return [{ userId: `${period}-${options.rankingMode}${suffix}`, position: 1, value: 100, emittedValue: 40, notEmittedValue: 60, isCurrentUser: true }];
         },
         async getRankingHeader(account, period, options) {
-          return { periodLabel: period === 'annual' ? '2026' : options.rankingSlot==='previous' ? 'Octubre comercial 2026' : 'Noviembre comercial 2026' };
+          const header = await service.snapshotService.getRankingHeader(account, period, options);
+          return { ...header, periodLabel: period === 'annual' ? '2026' : options.rankingSlot==='previous' ? 'Noviembre comercial 2026' : 'Diciembre comercial 2026' };
         },
       } };
       if (id === '@/utils/format') return { formatUF: value => String(value) };
@@ -101,20 +128,25 @@ const list = tree => one(tree, node => node.type === 'FlatList');
     modeButton(tree, 'Por ejecutivo'); modeButton(tree, 'Por equipo');
     tree = await screen.settle();
     assert.equal(list(tree).props.data[0].userId, 'monthly-executives');
+    const currentTotal = role === 'sales_manager' ? '6576.92' : role === 'coordinator' ? '200' : '16529.51';
+    assert.equal(text(tree).includes(currentTotal), true);
     modeButton(tree, 'Anterior').props.onPress(); tree = screen.render();
     assert.equal(list(tree).props.data.length, 0, 'November must not appear under October');
     assert.equal(screen.requests.at(-1).rankingSlot, 'previous');
     tree = await screen.settle();
     assert.equal(list(tree).props.data[0].userId, 'monthly-executives-previous');
-    assert.ok(text(tree).includes('Octubre comercial 2026'));
+    assert.ok(text(tree).includes('Noviembre comercial 2026'));
+    const previousTotal = role === 'sales_manager' ? '10000' : role === 'coordinator' ? '300' : '27000';
+    assert.equal(text(tree).includes(previousTotal), true);
     assert.equal(all(tree, node => node.type === 'Pressable' && text(node) === 'Por unidad').length, 0);
     modeButton(tree, 'Por equipo').props.onPress(); tree = screen.render();
     tree = await screen.settle();
     assert.equal(list(tree).props.data[0].userId, 'monthly-teams-previous');
+    assert.equal(text(tree).includes(role === 'sales_manager' ? '10000' : '27000'), true);
     modeButton(tree, 'Vigente').props.onPress(); tree = screen.render();
     tree = await screen.settle();
     assert.equal(list(tree).props.data[0].userId, 'monthly-teams');
-    assert.ok(text(tree).includes('Noviembre comercial 2026'));
+    assert.ok(text(tree).includes('Diciembre comercial 2026'));
     modeButton(tree, 'Por equipo').props.onPress(); tree = screen.render();
     assert.equal(screen.requests.at(-1).rankingMode, 'teams');
     tree = await screen.settle();

@@ -33,7 +33,7 @@ export default function RankingScreen() {
   const slot = period === 'annual' ? 'current' : monthlySlot;
   const mode = period === 'annual' ? annualMode : monthlyMode;
   const setMode = period === 'annual' ? setAnnualMode : setMonthlyMode;
-  const [loaded, setLoaded] = useState<{userId:string;period:RankingPeriod;slot:typeof slot;mode:typeof mode;entries:RankingEntry[];label:string;error?:string}|null>(null);
+  const [loaded, setLoaded] = useState<{userId:string;period:RankingPeriod;slot:typeof slot;mode:typeof mode;entries:RankingEntry[];label:string;salesTotal?:{uf:number;label:string};error?:string}|null>(null);
   const revision=useCommercialRefresh();
   const [showEmission, setShowEmission] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -50,11 +50,11 @@ export default function RankingScreen() {
     let active = true;
     Promise.all([
       snapshotService.getRanking(user, period, { preview: isPreviewing,rankingMode:mode,rankingSlot:slot }),
-      snapshotService.getRankingHeader(user, period, { preview: isPreviewing,rankingSlot:slot }),
+      snapshotService.getRankingHeader(user, period, { preview: isPreviewing, rankingSlot: slot, rankingMode: mode }),
     ])
       .then(([result, header]) => {
         if (!active) return;
-        setLoaded({ userId: user.id, period, slot, mode, entries: result, label:header.periodLabel });
+        setLoaded({ userId: user.id, period, slot, mode, entries: result, label: header.periodLabel, salesTotal: header.salesTotal });
       })
       .catch(() => {
         if (!active) return;
@@ -64,6 +64,7 @@ export default function RankingScreen() {
             userId: user.id, period, slot, mode,
             entries: sameView ? previous.entries : [],
             label: sameView ? previous.label : '',
+            salesTotal: sameView ? previous.salesTotal : undefined,
             error: 'Error al comunicar con el servidor',
           };
         });
@@ -111,14 +112,14 @@ export default function RankingScreen() {
               <Text accessibilityRole="header" style={styles.rankingTitle}>{periodLabel || (period==='annual'?'Ranking anual':'Ranking mensual')}</Text>
               {period==='monthly'&&periodLabel&&selected?<PlatformLabelEditor id={slot==='current'?'monthly_ranking':'monthly_ranking_previous'} label={periodLabel} onSaved={label=>setLoaded(data=>data===selected?{...data,label}:data)}/>:null}
             </View>
-            {entries.length ? <View style={styles.summaryValues}>
+            {entries.length > 0 || selected?.salesTotal ? <View style={styles.summaryValues}>
               <View style={styles.summaryItem}>
                 <Text style={styles.summaryLabel}>{mode==='executives'?'Ejecutivos en ranking':period==='annual'?'Coordinadores en ranking':'Equipos en ranking'}</Text>
                 <Text style={styles.summaryValue}>{entries.length}</Text>
               </View>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>UF totales</Text>
-                <Text style={styles.summaryValue}>{formatUF(totalUf)}</Text>
+                <Text style={styles.summaryLabel}>{selected?.salesTotal?.label ?? (period === 'monthly' ? 'UF de la lista' : 'UF totales')}</Text>
+                <Text style={styles.summaryValue}>{formatUF(selected?.salesTotal?.uf ?? totalUf)}</Text>
               </View>
             </View> : null}
           </View>

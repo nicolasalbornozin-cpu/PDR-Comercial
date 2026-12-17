@@ -339,20 +339,32 @@ export const snapshotService = {
     if (!supabase) {
       return { periodLabel: period === 'annual' ? 'Sin carga publicada' : demoDashboard().periodLabel, executiveCount: undefined };
     }
-    const [upload, setting, count] = await Promise.all([
+    const ownTeam = user.role === 'coordinator' && options.rankingMode !== 'teams';
+    const ownManagement = user.role === 'sales_manager';
+    const [upload, setting, count, groups] = await Promise.all([
       supabase.from('sheet_uploads').select('label').eq('source', 'ranking_' + period).eq('goal_slot',slot)
         .order('published_at', { ascending: false }).limit(1).maybeSingle(),
       period === 'monthly'
         ? supabase.from('platform_settings').select('label').eq('id', slot==='current'?'monthly_ranking':'monthly_ranking_previous').maybeSingle()
         : null,
       supabase.rpc('ranking_executive_count'),
+      period === 'monthly'
+        ? this.getRanking(user, period, { ...options, rankingMode: ownTeam ? 'teams' : 'units' })
+        : [],
     ]);
     if (upload.error || setting?.error || count.error) {
       throw Error((upload.error ?? setting?.error ?? count.error)?.message);
     }
+    const ownGroup = ownTeam || ownManagement ? groups.find(group => group.isCurrentUser) : undefined;
+    const salesTotal = ownGroup
+      ? { uf: ownGroup.value, label: ownTeam ? 'UF totales de tu equipo' : 'UF totales de tu jefatura' }
+      : !ownTeam && !ownManagement && groups.length === 3
+        ? { uf: groups.reduce((sum, group) => sum + group.value, 0), label: 'UF totales del canal' }
+        : undefined;
     return {
       periodLabel: setting?.data?.label || upload.data?.label || 'Sin carga publicada',
       executiveCount: typeof count.data === 'number' ? count.data : undefined,
+      salesTotal,
     };
   },
   async getDashboard(user: User, options: SnapshotRequestOptions = {}): Promise<DashboardData> {
