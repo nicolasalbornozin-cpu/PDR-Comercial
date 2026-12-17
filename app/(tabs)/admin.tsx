@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
+import { AdminConnectionActivity } from '@/components/AdminConnectionActivity';
 import { AppButton } from '@/components/Buttons';
 import { FormField } from '@/components/FormField';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -16,7 +17,7 @@ import { AdminUser, employmentStatusLabels, PasswordResetRequest, roleLabels, Us
 import { formatRut } from '@/utils/rut';
 import { landingTab } from '@/utils/pilotNavigation';
 
-type AdminSection = 'uploads' | 'users' | 'resets';
+type AdminSection = 'uploads' | 'users' | 'resets' | 'connections';
 
 const roles: UserRole[] = ['seller', 'coordinator', 'sales_manager', 'commercial_manager', 'sales_director', 'audiovisual', 'admin'];
 export default function AdminScreen() {
@@ -155,8 +156,10 @@ function AdminDashboard() {
               ['uploads', 'Cargas'],
               ['users', 'Cuentas'],
               ['resets', `Accesos${pending.length ? ` (${pending.length})` : ''}`],
+              ['connections', 'Conexiones'],
             ] as [AdminSection, string][]).map(([value, label]) => (
-              <Pressable key={value} disabled={busy} onPress={() => { setSection(value); clearFeedback(); }} style={[styles.tab, section === value && styles.tabActive]}>
+              <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected: section === value}}
+                disabled={busy} onPress={() => { setSection(value); clearFeedback(); }} style={[styles.tab, section === value && styles.tabActive]}>
                 <Text style={[styles.tabText, section === value && styles.tabTextActive]}>{label}</Text>
               </Pressable>
             ))}
@@ -174,6 +177,7 @@ function AdminDashboard() {
           ) : null}
 
           {section === 'uploads' ? <><AppUpdateStatus/><IndependentSheetUpload /></> : null}
+          {section === 'connections' ? <AdminConnectionActivity /> : null}
 
           {section === 'users' ? (
             <>

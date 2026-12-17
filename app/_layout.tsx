@@ -7,12 +7,14 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { PreviewModeBanner } from '@/components/PreviewModeBanner';
 import { UpdateController } from '@/components/UpdateController';
 import { AuthProvider } from '@/context/AuthContext';
+import { useAppActivity } from '@/hooks/useAppActivity';
 import { useAuth } from '@/hooks/useAuth';
 import { colors } from '@/theme';
 import { hasPilotRestrictions, landingTab } from '@/utils/pilotNavigation';
 
 function RootNavigator() {
-  const { isLoading, isPreviewing, user } = useAuth();
+  const { authenticatedUser, authMode, isLoading, isPreviewing, user } = useAuth();
+  useAppActivity(!isLoading && authMode === 'supabase' ? authenticatedUser?.id : undefined);
   const router = useRouter();
   const segments: readonly string[] = useSegments();
 
