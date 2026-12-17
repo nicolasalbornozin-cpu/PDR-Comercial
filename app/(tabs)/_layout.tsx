@@ -55,7 +55,7 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         tabBarIconStyle: styles.iconSlot,
         tabBarItemStyle: styles.item,
-        tabBarLabel: ({ children, focused }) => <Text adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.label, focused && styles.labelActive]}>{children === 'Administrar' && width < 510 ? 'Admin' : children === 'Normas y requisitos' && width < 780 ? 'Normas' : children}</Text>,
+        tabBarLabel: ({ children, focused }) => <Text adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.label, focused && styles.labelActive]}>{children === 'Administrar' && width < 510 ? 'Admin' : children}</Text>,
         tabBarStyle: [styles.bar, {
           width: navigation.width,
           height: navigation.height,
@@ -69,7 +69,7 @@ export default function TabLayout() {
       <Tabs.Screen name="news" options={{ title: 'Noticias', tabBarAccessibilityLabel: 'Noticias', tabBarIcon: ({ focused }) => <TabIcon active="newspaper" focused={focused} inactive="newspaper-outline" /> }} />
       <Tabs.Screen name="rules" options={{
         href: newsOnly ? null : undefined,
-        title: 'Normas y requisitos',
+        title: 'Normas',
         tabBarAccessibilityLabel: 'Normas y requisitos',
         tabBarIcon: ({ focused }) => <TabIcon active="book" focused={focused} inactive="book-outline" />,
       }} />

@@ -24,8 +24,8 @@ export function SalesReminder() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   reverse: { flexDirection: 'row-reverse' },
-  bird: { width: '30%', maxWidth: 118, aspectRatio: 1 },
-  small: { maxWidth: 66 },
+  bird: { width: 94, height: 94, maxWidth: '32%' },
+  small: { width: 60, height: 60 },
   bubble: { flex: 1, padding: 16, backgroundColor: colors.softGreen, borderRadius: 20 },
   gold: { backgroundColor: colors.goldSoft },
   tail: { position: 'absolute', left: -6, top: '48%', width: 14, height: 14, transform: [{ rotate: '45deg' }], backgroundColor: colors.softGreen },
