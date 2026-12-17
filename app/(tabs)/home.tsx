@@ -1,3 +1,4 @@
+import { SalesReminder } from '@/components/MascotMessage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useRouter } from 'expo-router';
@@ -332,6 +333,7 @@ function HomeDashboard() {
             <Text style={styles.privacyText}>Ranking por ventas totales del Excel cargado. Puedes comparar emitidas y sin emitir en mensual y anual. Producción, Catego y Senior conservan los resultados de sus hojas cargadas.{isSeller ? '\n\nLas cifras son referenciales y no garantizan el premio. Si encuentras alguna diferencia, comunícate con tu coordinador.' : null}</Text>
           </View>
           <RecentAchievements data={data} />
+          <SalesReminder />
         </View>
       </View>
     </ScreenContainer>

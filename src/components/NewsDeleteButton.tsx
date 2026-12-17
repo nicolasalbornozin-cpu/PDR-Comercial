@@ -1,3 +1,4 @@
+import { MascotMessage } from '@/components/MascotMessage';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +19,7 @@ export function NewsDeleteButton({ label, onDelete, onDeleted }: { label: string
     {open ? <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) setOpen(false); }}>
       <View style={styles.backdrop}><View style={styles.dialog}>
         <Text style={styles.title}>Eliminar {label}</Text>
-        <Text style={styles.copy}>Dejará de aparecer para todos.</Text>
+        <MascotMessage compact>Dejará de aparecer para todos.</MascotMessage>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <View style={styles.actions}>
           <Pressable disabled={busy} onPress={() => setOpen(false)} style={styles.cancel}><Text style={styles.copy}>Cancelar</Text></Pressable>

@@ -1,3 +1,4 @@
+import { SalesReminder } from '@/components/MascotMessage';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -83,6 +84,7 @@ export default function RankingScreen() {
     <ScreenContainer scroll={false} edges={['top', 'left', 'right']}>
       <FlatList data={entries} keyExtractor={entry=>entry.userId} extraData={showEmission}
         initialNumToRender={12} maxToRenderPerBatch={12} windowSize={7} contentContainerStyle={styles.page}
+        ListFooterComponent={<View style={[styles.mobileFrame, styles.content]}><SalesReminder /></View>}
         ListHeaderComponent={<View style={styles.mobileFrame}>
         <View style={styles.header}>
           <AppHeader />

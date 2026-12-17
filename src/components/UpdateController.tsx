@@ -1,3 +1,4 @@
+import { MascotMessage } from '@/components/MascotMessage';
 import * as Updates from 'expo-updates';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -56,7 +57,7 @@ export function UpdateController() {
     <Modal transparent visible={!deferred} animationType="fade" onRequestClose={()=>{if(!busy)setDeferred(true);}}>
       <View style={styles.backdrop}><View accessibilityViewIsModal style={styles.card}>
         <Text accessibilityRole="header" style={styles.title}>Actualización disponible</Text>
-        <Text style={styles.copy}>Hay una nueva versión de PDR Comercial lista para abrir. Actualiza para ver los últimos cambios. No se borrarán tus datos.</Text>
+        <MascotMessage compact>Hay una nueva versión de PDR Comercial lista para abrir. Actualiza para ver los últimos cambios. No se borrarán tus datos.</MascotMessage>
         {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
         <AppButton label="Actualizar ahora" icon="refresh-outline" loading={busy} disabled={busy} onPress={()=>{void applyUpdate();}}/>
         <AppButton label="Más tarde" variant="ghost" disabled={busy} onPress={()=>setDeferred(true)}/>
@@ -66,4 +67,4 @@ export function UpdateController() {
   </>;
 }
 
-const styles=StyleSheet.create({backdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.52)',alignItems:'center',justifyContent:'center',padding:spacing.xl},card:{width:'100%',maxWidth:420,borderRadius:radii.xl,backgroundColor:colors.surface,padding:spacing.xl,gap:spacing.lg},title:{fontSize:23,fontWeight:'700',color:colors.primary},copy:{fontSize:15,lineHeight:23,color:colors.textMuted},error:{fontSize:13,lineHeight:20,color:colors.danger},bannerPosition:{position:'absolute',left:spacing.lg,right:spacing.lg,bottom:94},banner:{minHeight:48,alignItems:'center',justifyContent:'center',backgroundColor:colors.primary,borderRadius:radii.lg,padding:spacing.md},bannerText:{color:colors.surface,fontWeight:'700',fontSize:13,textAlign:'center'}});
+const styles=StyleSheet.create({backdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.52)',alignItems:'center',justifyContent:'center',padding:spacing.xl},card:{width:'100%',maxWidth:420,borderRadius:radii.xl,backgroundColor:colors.surface,padding:spacing.xl,gap:spacing.lg},title:{fontSize:23,fontWeight:'700',color:colors.primary},error:{fontSize:13,lineHeight:20,color:colors.danger},bannerPosition:{position:'absolute',left:spacing.lg,right:spacing.lg,bottom:94},banner:{minHeight:48,alignItems:'center',justifyContent:'center',backgroundColor:colors.primary,borderRadius:radii.lg,padding:spacing.md},bannerText:{color:colors.surface,fontWeight:'700',fontSize:13,textAlign:'center'}});

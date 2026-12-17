@@ -1,0 +1,50 @@
+import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, Text, View } from 'react-native';
+import { AppHeader } from '@/components/AppHeader';
+import { MascotMessage } from '@/components/MascotMessage';
+import { ScreenContainer } from '@/components/ScreenContainer';
+import { colors, shadows, typography } from '@/theme';
+
+const rules = [
+  { icon: 'checkmark-circle-outline', title: 'Ventas emitidas', copy: 'Todas las ventas deben estar emitidas.' },
+  { icon: 'shield-checkmark-outline', title: 'Sauce de hasta 30 %', copy: 'La morosidad de tu cartera debe ser igual o inferior al 30 %.' },
+  { icon: 'calendar-outline', title: 'Plazo de ingreso', copy: 'Desde que cantas una venta tienes hasta 4 días para ingresarla. Si el plazo incluye un fin de semana, tienes hasta 6 días.' },
+] as const;
+
+export default function RulesScreen() {
+  return (
+    <ScreenContainer contentContainerStyle={styles.page}>
+      <View style={styles.frame}>
+        <AppHeader />
+        <Text accessibilityRole="header" style={styles.title}>Normas y requisitos</Text>
+        <Text style={styles.intro}>Para recibir los premios de carreras, categorizaciones y Senior, debes cumplir estos tres requisitos.</Text>
+        <View style={styles.card}>
+          {rules.map(({ icon, title, copy }, index) => (
+            <View key={title} style={[styles.row, index > 0 && styles.border]}>
+              <View style={styles.icon}><Ionicons name={icon} size={23} color={colors.primary} /></View>
+              <View style={styles.content}>
+                <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+                <Text style={styles.text}>{copy}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+        <MascotMessage>¿Tienes dudas o hay diferencias en tu premio? Habla con tu coordinador para que gestione el pago o averigüe por qué no se realizó.</MascotMessage>
+      </View>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { alignItems: 'center', paddingBottom: 38 },
+  frame: { width: '100%', maxWidth: 640, paddingHorizontal: 20, paddingTop: 6, gap: 16 },
+  title: { color: colors.primaryDark, fontFamily: typography.serif, fontSize: 31, fontWeight: '600', marginTop: 8 },
+  intro: { fontSize: 16, lineHeight: 24, color: colors.textMuted },
+  card: { ...shadows.card, backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 18 },
+  row: { flexDirection: 'row', gap: 12, paddingVertical: 19 },
+  border: { borderTopWidth: 1, borderColor: colors.border },
+  icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
+  content: { flex: 1, gap: 5 },
+  heading: { color: colors.primaryDark, fontSize: 17, fontWeight: '700' },
+  text: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
+});

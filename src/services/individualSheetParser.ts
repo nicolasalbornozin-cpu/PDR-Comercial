@@ -104,6 +104,10 @@ export function parseIndividualSheet(book: WorkBook, source: SheetSource, period
     : source === 'production_sellers' ? header('A', ['rut vendedor']) : source === 'production_coordinators' ? header('A', ['coordinador'])
     : debt ? debtWithoutContract ? 1 : header('L', ['rut']) : source === 'sauce' ? header(sauceLoad ? 'B' : 'A', ['rut agente']) : header('A', ['puesto']);
   if (first < 0) return result;
+  const totalSmad = source === 'category' && searchName(ws[`I${first}`]?.v) === 'smad total';
+  const categoryCols = totalSmad
+    ? { smad: 'I', uf: 'J', level: 'K', prize: 'L', remaining: 'M', emitted: 'N', rut: 'U' }
+    : { smad: 'H', uf: 'I', level: 'J', prize: 'K', remaining: 'L', emitted: 'M', rut: 'T' };
   const seen = new Set<string>(); const aggregated = new Map<string, SheetRecord>(); const contracts = new Map<string, string>();
   const seniorEmission = new Map<string, number>();
   const seniorCancellation = new Map<string, number>();
@@ -133,23 +137,26 @@ export function parseIndividualSheet(book: WorkBook, source: SheetSource, period
     const nameCol = source === 'category' ? 'G' : source === 'senior' ? 'C' : source === 'production_coordinators' ? 'A' : debt ? rowDebtNameCol : source === 'sauce' && sauceLoad ? 'C' : source.startsWith('ranking_') ? 'C' : 'B';
     const name = text(get(nameCol, r, true));
     if(source==='category'&&searchName(name)==='sin dato en dotacion'){
-      if(['I','M'].some(c=>Number(ws[`${c}${r}`]?.v??0)!==0))result.errors.push(`${sheet}, fila ${r}: UF sin identidad en dotación.`);
+      if([categoryCols.uf,categoryCols.emitted].some(c=>Number(ws[`${c}${r}`]?.v??0)!==0))result.errors.push(`${sheet}, fila ${r}: UF sin identidad en dotación.`);
       else result.warnings.push(`${sheet}, fila ${r}: no hay una persona identificada ni UF; se omite.`);
       continue;
     }
     if (!name || /^(total|no vigente|\*|0$)/i.test(name)) continue;
-    const rutCol = source === 'category' ? (searchName(ws[`T${first}`]?.v)==='rut vinculo' ? 'T' : null)
+    const rutCol = source === 'category' ? (searchName(ws[`${categoryCols.rut}${first}`]?.v)==='rut vinculo' ? categoryCols.rut : null)
       : source === 'production_coordinators' ? null : source === 'senior' ? 'D' : debt ? rowDebtRutCol : source === 'sauce' && sauceLoad ? 'B' : source.startsWith('ranking_') ? 'B' : 'A';
     const rut = rutCol ? normalizeRut(text(get(rutCol, r))) : undefined;
     if (rutCol && (!rut || !isValidRut(rut))) { result.errors.push(`${sheet}, fila ${r}: RUT inválido de ${name}.`); continue; }
     const values: SheetMetrics = {};
     if (source === 'category') {
-      numeric(values, 'smad', 'H', r); numeric(values, 'uf', 'I', r); numeric(values, 'prize', 'K', r, false);
-      values.level = text(get('J', r)); values.remaining = text(get('L', r));
+      numeric(values, 'smad', categoryCols.smad, r);
+      numeric(values, 'uf', categoryCols.uf, r);
+      numeric(values, 'prize', categoryCols.prize, r, false);
+      values.level = text(get(categoryCols.level, r));
+      values.remaining = text(get(categoryCols.remaining, r));
       const smadRemaining = /(?:Y\s+)?(\d+)\s*SMAD\b/i.exec(String(values.remaining));
       values.smadRemaining = smadRemaining ? Number(smadRemaining[1]) : 0;
-      const emitted = number(get('M', r, true));
-      if (emitted === undefined) result.errors.push(`${sheet}!M${r}: falta UF bruta emitida válida.`);
+      const emitted = number(get(categoryCols.emitted, r, true));
+      if (emitted === undefined) result.errors.push(`${sheet}!${categoryCols.emitted}${r}: falta UF bruta emitida válida.`);
       else {
         values.emittedUf = emitted;
         values.notEmittedUf = Math.max(Number(values.uf ?? 0) - emitted, 0);
@@ -174,7 +181,7 @@ export function parseIndividualSheet(book: WorkBook, source: SheetSource, period
       const emitted = directEmission ? number(get('N', r, true)) : rut ? seniorEmission.get(rut) : undefined;
       if (directEmission && emitted === undefined) result.errors.push(`${sheet}!N${r}: falta UF emitida válida.`);
       if (searchName(ws[`O${first}`]?.v).startsWith('smad')) numeric(values, 'emittedSmad', 'O', r, false);
-      if (searchName(ws[`P${first}`]?.v).includes('emision')) values.emittedLevel = text(get('P', r, true));
+      if (/emi[sc]ion/.test(searchName(ws[`P${first}`]?.v))) values.emittedLevel = text(get('P', r, true));
       if (emitted !== undefined) {
         values.emittedUf = emitted;
         values.notEmittedUf = Math.max(Number(values.uf ?? 0) - emitted, 0);
@@ -236,7 +243,7 @@ export function parseIndividualSheet(book: WorkBook, source: SheetSource, period
     else if (shiftedDebt) result.warnings.push(`Formato detectado: RUT en ${debtRutCol}, vendedor en ${debtNameCol} y mora en H; grupo 0–8% en F.`);
   }
   if (source === 'category') {
-    result.warnings.push('Catego: UF bruta emitida se toma directamente de la columna M de Carga Catego; sin emitir es UF bruta menos UF emitida, con mínimo cero.');
+    result.warnings.push(`Catego: UF bruta emitida se toma directamente de la columna ${categoryCols.emitted} de Carga Catego; sin emitir es UF bruta menos UF emitida, con mínimo cero.`);
     for (let r = 1; r < first; r++) {
       const uf = number(get('C',r)), smad = number(get('E',r)), prize = number(get('F',r));
       if (uf !== undefined && smad !== undefined && prize !== undefined) result.rules.push({ label: text(get('B',r)).replace(/^[^A-Za-zÁÉÍÓÚÑ]+/u,''), uf, smad, prize });

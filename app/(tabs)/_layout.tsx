@@ -55,7 +55,7 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
         tabBarIconStyle: styles.iconSlot,
         tabBarItemStyle: styles.item,
-        tabBarLabel: ({ children, focused }) => <Text adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.label, focused && styles.labelActive]}>{children === 'Administrar' && width < 360 ? 'Admin' : children}</Text>,
+        tabBarLabel: ({ children, focused }) => <Text adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.label, focused && styles.labelActive]}>{children === 'Administrar' && width < 510 ? 'Admin' : children === 'Normas y requisitos' && width < 780 ? 'Normas' : children}</Text>,
         tabBarStyle: [styles.bar, {
           width: navigation.width,
           height: navigation.height,
@@ -67,6 +67,12 @@ export default function TabLayout() {
       <Tabs.Screen name="home" options={restricted && !newsOnly ? lockedTab('Inicio') : { href: newsOnly ? null : '/(tabs)/home', title: 'Inicio', tabBarAccessibilityLabel: 'Inicio', tabBarIcon: ({ focused }) => <TabIcon active="home" focused={focused} inactive="home-outline" /> }} />
       <Tabs.Screen name="ranking" options={{ href: user?.role === 'audiovisual' ? null : '/(tabs)/ranking', title: 'Ranking', tabBarAccessibilityLabel: 'Ranking', tabBarIcon: ({ focused }) => <TabIcon active="trophy" focused={focused} inactive="trophy-outline" /> }} />
       <Tabs.Screen name="news" options={{ title: 'Noticias', tabBarAccessibilityLabel: 'Noticias', tabBarIcon: ({ focused }) => <TabIcon active="newspaper" focused={focused} inactive="newspaper-outline" /> }} />
+      <Tabs.Screen name="rules" options={{
+        href: newsOnly ? null : undefined,
+        title: 'Normas y requisitos',
+        tabBarAccessibilityLabel: 'Normas y requisitos',
+        tabBarIcon: ({ focused }) => <TabIcon active="book" focused={focused} inactive="book-outline" />,
+      }} />
       <Tabs.Screen name="admin" options={{ href: user?.role === 'admin' ? '/(tabs)/admin' : null, title: 'Administrar', tabBarAccessibilityLabel: 'Administrar', tabBarIcon: ({ focused }) => <TabIcon active="settings" focused={focused} inactive="settings-outline" /> }} />
       <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarAccessibilityLabel: 'Perfil', tabBarIcon: ({ focused }) => <TabIcon active="person" focused={focused} inactive="person-outline" /> }} />
     </Tabs>

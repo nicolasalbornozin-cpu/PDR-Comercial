@@ -1,3 +1,4 @@
+import { AppNotices } from '@/components/AppNotices';
 import { Redirect, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -61,6 +62,7 @@ function RootNavigator() {
           <Stack.Screen name="news/[id]" options={{ animation: 'slide_from_right' }} />
         </Stack>
         <PreviewModeBanner />
+        {authenticatedUser && <AppNotices key={authenticatedUser.id} accountId={authenticatedUser.id} />}
       </View>
     </>
   );

@@ -1,3 +1,4 @@
+import { MascotMessage } from '@/components/MascotMessage';
 import {Ionicons} from '@expo/vector-icons';
 import {useState} from 'react';
 import {KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -15,7 +16,7 @@ export function PlatformLabelEditor({id,label,onSaved}:{id:string;label:string;o
   <Modal visible={open} transparent animationType="fade" onRequestClose={()=>{if(!busy)setOpen(false);}}>
    <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={styles.overlay}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center}>
-     <View style={styles.card}><Text style={styles.title}>Nombre visible para todos</Text><FormField icon="calendar-outline" label="Nombre del período" value={draft} onChangeText={setDraft} maxLength={120} autoFocus/>
+     <View style={styles.card}><MascotMessage compact>Nombre visible para todos</MascotMessage><FormField icon="calendar-outline" label="Nombre del período" value={draft} onChangeText={setDraft} maxLength={120} autoFocus/>
       {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
       <AppButton label="Guardar nombre" loading={busy} disabled={!draft.trim()} onPress={save}/><AppButton label="Cancelar" variant="secondary" disabled={busy} onPress={()=>setOpen(false)}/>
      </View>
@@ -24,4 +25,4 @@ export function PlatformLabelEditor({id,label,onSaved}:{id:string;label:string;o
   </Modal>
  </>;
 }
-const styles=StyleSheet.create({overlay:{flex:1,backgroundColor:'rgba(0,0,0,0.45)'},center:{flexGrow:1,justifyContent:'center',padding:spacing.xl},card:{backgroundColor:colors.surface,borderRadius:radii.xl,padding:spacing.xl,gap:spacing.lg,width:'100%',maxWidth:540,alignSelf:'center'},title:{fontSize:22,color:colors.primary,fontWeight:'700'},error:{color:colors.danger}});
+const styles=StyleSheet.create({overlay:{flex:1,backgroundColor:'rgba(0,0,0,0.45)'},center:{flexGrow:1,justifyContent:'center',padding:spacing.xl},card:{backgroundColor:colors.surface,borderRadius:radii.xl,padding:spacing.xl,gap:spacing.lg,width:'100%',maxWidth:540,alignSelf:'center'},error:{color:colors.danger}});

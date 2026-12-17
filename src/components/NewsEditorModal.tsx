@@ -1,3 +1,4 @@
+import { MascotMessage } from '@/components/MascotMessage';
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useRef } from 'react';
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,6 +24,7 @@ export function NewsEditorModal({ visible, onClose, children }: PropsWithChildre
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.safe}>
         <ScrollView ref={scroll} style={styles.card} contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <MascotMessage compact>Revisa el contenido antes de compartirlo con el equipo.</MascotMessage>
           <FocusEditor.Provider value={focus}>{children}</FocusEditor.Provider>
         </ScrollView>
       </SafeAreaView>

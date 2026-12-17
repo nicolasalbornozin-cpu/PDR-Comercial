@@ -1,9 +1,15 @@
-import { Alert, Platform } from 'react-native';
+export interface NewsNotice {
+  title: string;
+  message: string;
+}
+
+const listeners = new Set<(notice: NewsNotice) => void>();
+
+export function subscribeNewsNotice(listener: (notice: NewsNotice) => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 export function showNewsNotice(title: string, message: string) {
-  if (Platform.OS === 'web') {
-    window.alert(title + '\n\n' + message);
-    return;
-  }
-  Alert.alert(title, message);
+  for (const listener of listeners) listener({ title, message });
 }

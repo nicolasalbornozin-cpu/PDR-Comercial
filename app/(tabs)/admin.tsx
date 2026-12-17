@@ -1,3 +1,4 @@
+import { MascotMessage } from '@/components/MascotMessage';
 import {IndependentSheetUpload} from '@/components/IndependentSheetUpload';
 import {AppUpdateStatus} from '@/components/AppUpdateStatus';
 import { RegistrationControls } from '@/components/RegistrationControls';
@@ -243,7 +244,7 @@ function AdminDashboard() {
               ))}
               {resetTarget ? (
                 <View style={styles.resetForm}>
-                  <Text style={styles.cardText}>¿Aprobar la recuperación para {resetTarget.account.name}? Después de verificar su identidad, comparte el código para que pueda elegir su contraseña.</Text>
+                  <MascotMessage compact>¿Aprobar la recuperación para {resetTarget.account.name}? Después de verificar su identidad, comparte el código para que pueda elegir su contraseña.</MascotMessage>
                   <AppButton label="Aceptar recuperación" loading={busy} onPress={approveRecovery} />
                   <AppButton disabled={busy} label="Cancelar" onPress={() => setResetTarget(null)} variant="secondary" />
                 </View>
