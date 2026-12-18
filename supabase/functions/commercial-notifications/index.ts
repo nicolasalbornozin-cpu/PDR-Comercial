@@ -115,9 +115,17 @@ Deno.serve(async request => {
     const { data, error } = await service.from('notification_devices').select('id').eq('id', deviceId).eq('user_id', user.id).maybeSingle();
     return error ? jsonResponse({ error: 'No se pudo consultar el dispositivo.' }, 500) : jsonResponse({ enabled: Boolean(data) });
   }
+  if (input.action === 'apple-status') {
+    const { data, error } = await service.from('notification_devices').select('id').eq('user_id', user.id)
+      .eq('channel', 'web').like('address', 'https://%.push.apple.com/%').limit(1);
+    return error ? jsonResponse({ error: 'No se pudo consultar el dispositivo.' }, 500) : jsonResponse({ enabled: Boolean(data?.length) });
+  }
 
   if (input.action === 'register' && deviceId) {
     const { channel, address } = input;
+    if ((input.accountId !== undefined || input.restore === true) && input.accountId !== user.id) {
+      return jsonResponse({ error: 'La sesión del dispositivo cambió.' }, 403);
+    }
     const keys = input.keys as Device['keys'];
     let valid = typeof address === 'string' && address.length <= 2048;
     if (valid && typeof address === 'string') {
@@ -128,7 +136,10 @@ Deno.serve(async request => {
     }
     if (!valid) return jsonResponse({ error: 'La suscripción del dispositivo no es válida.' }, 400);
     const row = { id: deviceId, user_id: user.id, channel, address, keys: channel === 'web' ? keys : null, updated_at: new Date().toISOString() };
-    const { error } = await service.from('notification_devices').upsert(row, { onConflict: 'id' });
+    // Restoring an opted-in browser may not replace a different account's device.
+    const { error } = input.restore === true
+      ? await service.from('notification_devices').insert(row)
+      : await service.from('notification_devices').upsert(row, { onConflict: 'id' });
     return error ? jsonResponse({ error: 'No se pudo registrar el dispositivo.' }, 409) : jsonResponse({ ok: true });
   }
 

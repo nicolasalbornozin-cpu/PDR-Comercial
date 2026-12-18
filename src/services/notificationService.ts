@@ -26,13 +26,13 @@ async function call<T>(body: Record<string, unknown>) {
   return data as T;
 }
 
-async function registerDevice(selection: Record<string, unknown>) {
+async function registerDevice(selection: Record<string, unknown>, restore = false) {
   let deviceId = await AsyncStorage.getItem(deviceKey);
   if (!deviceId) {
     deviceId = randomUUID();
     await AsyncStorage.setItem(deviceKey, deviceId);
   }
-  await call({ action: 'register', deviceId, ...selection });
+  await call({ action: 'register', deviceId, ...selection, restore });
 }
 
 export const notificationService = {
@@ -66,15 +66,18 @@ export const notificationService = {
   },
   publicKey: () => call<{ publicKey: string }>({ action: 'vapid' }),
   registerDevice,
+  async appleDeviceEnabled() {
+    return (await call<{ enabled: boolean }>({ action: 'apple-status' })).enabled;
+  },
   async deviceEnabled() {
     const deviceId = await AsyncStorage.getItem(deviceKey);
     return deviceId ? (await call<{ enabled: boolean }>({ action: 'status', deviceId })).enabled : false;
   },
-  async unregisterDevice() {
+  async unregisterDevice(keepDeviceId = false) {
     const deviceId = await AsyncStorage.getItem(deviceKey);
     if (deviceId && supabase) {
       await call({ action: 'unregister', deviceId });
-      await AsyncStorage.removeItem(deviceKey);
+      if (!keepDeviceId) await AsyncStorage.removeItem(deviceKey);
     }
   },
 };

@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { enableDeviceNotifications, prepareBrowserPush, supportsDeviceNotifications } from '@/services/deviceNotifications';
+import {
+  browserPushPreference, enableDeviceNotifications, prepareBrowserPush, rememberBrowserPush, restoreBrowserPush, supportsDeviceNotifications,
+} from '@/services/deviceNotifications';
 import { notificationService } from '@/services/notificationService';
 import { colors, radii, spacing, typography } from '@/theme';
 import { AppButton } from './Buttons';
@@ -33,12 +35,24 @@ export function WebPushInvitation({ accountId }: { accountId: string }) {
       const installFirst = needsAppleHomeScreen();
       if (!installFirst && (!supportsDeviceNotifications() || Notification.permission === 'denied')) return;
       const key = `pdr.push.${installFirst ? 'install' : 'dismissed'}.${accountId}`;
-      if (await AsyncStorage.getItem(key)) return;
+      const preference = await browserPushPreference(accountId);
       if (installFirst) {
+        if (preference || await AsyncStorage.getItem(key) || await notificationService.appleDeviceEnabled()) return;
         if (active) setInvitation({ key });
         return;
       }
-      if (await notificationService.deviceEnabled() || !active) return;
+      if (preference === 'disabled') return;
+      const enabled = await notificationService.deviceEnabled();
+      if (!active) return;
+      if (enabled) {
+        await rememberBrowserPush(accountId);
+        return;
+      }
+      if (preference === 'enabled') {
+        await restoreBrowserPush(accountId);
+        return;
+      }
+      if (await AsyncStorage.getItem(key) || !active) return;
       const browser = await prepareBrowserPush();
       if (active) setInvitation({ key, browser });
     }
@@ -59,7 +73,7 @@ export function WebPushInvitation({ accountId }: { accountId: string }) {
     setBusy(true);
     setError('');
     try {
-      await enableDeviceNotifications(invitation.browser);
+      await enableDeviceNotifications(invitation.browser, accountId);
       setInvitation(undefined);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No fue posible activar los avisos. Puedes volver a intentarlo desde la campana.');

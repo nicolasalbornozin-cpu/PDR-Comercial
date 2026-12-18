@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import { notificationService } from './notificationService';
 
 const workerPath = '/notification-worker.js';
+const webPushPreference = (accountId: string) => 'pdr.push.preference.' + accountId;
 type BrowserPush = { worker: ServiceWorkerRegistration; applicationServerKey: Uint8Array<ArrayBuffer> };
 let native: Promise<typeof import('expo-notifications')> | undefined;
 
@@ -30,9 +32,32 @@ export async function prepareBrowserPush(): Promise<BrowserPush> {
   return { worker, applicationServerKey: Uint8Array.from(atob(alphabet), character => character.charCodeAt(0)) };
 }
 
-export async function enableDeviceNotifications(browser?: BrowserPush) {
+export function browserPushPreference(accountId: string) {
+  return AsyncStorage.getItem(webPushPreference(accountId));
+}
+
+export function rememberBrowserPush(accountId: string) {
+  return AsyncStorage.setItem(webPushPreference(accountId), 'enabled').catch(() => undefined);
+}
+
+function registerBrowserSubscription(subscription: PushSubscription, accountId: string, restore = false) {
+  return notificationService.registerDevice({
+    channel: 'web', accountId, address: subscription.endpoint, keys: subscription.toJSON().keys,
+  }, restore);
+}
+
+export async function restoreBrowserPush(accountId: string) {
+  if (!supportsDeviceNotifications() || Notification.permission !== 'granted') return false;
+  const worker = await navigator.serviceWorker.getRegistration();
+  const subscription = await worker?.pushManager.getSubscription();
+  if (!subscription) return false;
+  await registerBrowserSubscription(subscription, accountId, true);
+  return true;
+}
+
+export async function enableDeviceNotifications(browser?: BrowserPush, accountId?: string) {
   if (Platform.OS === 'web') {
-    if (!browser) throw Error('Espera a que el navegador prepare los avisos.');
+    if (!browser || !accountId) throw Error('Espera a que el navegador prepare los avisos.');
     if (Notification.permission === 'denied') throw Error('Activa el permiso de notificaciones del sitio para recibir avisos.');
     // Safari requires subscribe() to run directly in the gesture handler.
     const subscription = await browser.worker.pushManager.subscribe({
@@ -43,9 +68,8 @@ export async function enableDeviceNotifications(browser?: BrowserPush) {
       }
       throw Error('El navegador no pudo activar los avisos. Vuelve a intentarlo.');
     });
-    await notificationService.registerDevice({
-      channel: 'web', address: subscription.endpoint, keys: subscription.toJSON().keys,
-    });
+    await registerBrowserSubscription(subscription, accountId);
+    await rememberBrowserPush(accountId);
     return;
   }
 
@@ -63,13 +87,23 @@ export async function enableDeviceNotifications(browser?: BrowserPush) {
   await notificationService.registerDevice({ channel: 'expo', address: address.data });
 }
 
-export async function disableDeviceNotifications() {
+export async function disableDeviceNotifications(accountId?: string) {
   await notificationService.unregisterDevice();
   if (Platform.OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    if (accountId) await AsyncStorage.setItem(webPushPreference(accountId), 'disabled').catch(() => undefined);
     const worker = await navigator.serviceWorker.getRegistration();
     const subscription = await worker?.pushManager.getSubscription();
     await subscription?.unsubscribe();
   }
+}
+
+export async function suspendDeviceNotifications(accountId?: string) {
+  if (Platform.OS === 'web' && accountId && supportsDeviceNotifications()) {
+    const enabled = await notificationService.deviceEnabled().catch(() => false);
+    if (enabled) await rememberBrowserPush(accountId);
+  }
+  // The browser keeps permission while signed out, but the server stops delivery.
+  await notificationService.unregisterDevice(Platform.OS === 'web');
 }
 
 export function listenForNotificationTaps(onOpen: () => void) {

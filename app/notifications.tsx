@@ -16,10 +16,10 @@ const stamp = new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle:
 
 export default function NotificationsScreen() {
   const { authenticatedUser } = useAuth();
-  return <NoticeInbox key={authenticatedUser?.id} />;
+  return <NoticeInbox key={authenticatedUser?.id} accountId={authenticatedUser?.id} />;
 }
 
-function NoticeInbox() {
+function NoticeInbox({ accountId }: { accountId?: string }) {
   const [notices, setNotices] = useState<Notice[]>();
   const [loadError, setLoadError] = useState('');
   const [pushError, setPushError] = useState('');
@@ -65,8 +65,8 @@ function NoticeInbox() {
     setSaving(true);
     setPushError('');
     try {
-      if (pushEnabled) await disableDeviceNotifications();
-      else await enableDeviceNotifications(browserPush);
+      if (pushEnabled) await disableDeviceNotifications(accountId);
+      else await enableDeviceNotifications(browserPush, accountId);
       setPushEnabled(!pushEnabled);
     } catch (error) {
       setPushError(error instanceof Error ? error.message : 'No fue posible guardar el permiso.');
