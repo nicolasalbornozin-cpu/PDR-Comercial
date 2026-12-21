@@ -6,10 +6,10 @@ export function seniorTrips(articles: NewsArticle[]): NewsArticle[] {
 }
 
 export function newsCoverSlides(articles: NewsArticle[], trips: NewsArticle[]): NewsArticle[] {
-  const featured = articles.find(article => article.featured && !trips.some(trip => trip.id === article.id));
+  const featured = articles.filter(article => article.featured && !trips.some(trip => trip.id === article.id));
   const event = articles.filter(article => article.category === 'Eventos recientes')
     .sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))[0];
-  const covers = [featured, trips[0], event].filter((article): article is NewsArticle => Boolean(article));
+  const covers = [...featured, trips[0], event].filter((article): article is NewsArticle => Boolean(article));
   return covers.filter((article, index) => covers.findIndex(cover => cover.id === article.id) === index);
 }
 
