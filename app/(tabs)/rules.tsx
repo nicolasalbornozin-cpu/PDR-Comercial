@@ -9,6 +9,7 @@ const rules = [
   { icon: 'checkmark-circle-outline', title: 'Ventas emitidas', copy: 'Todas las ventas deben estar emitidas.' },
   { icon: 'shield-checkmark-outline', title: 'Sauce de hasta 30 %', copy: 'La morosidad de tu cartera debe ser igual o inferior al 30 %.' },
   { icon: 'calendar-outline', title: 'Plazo de ingreso', copy: 'Desde que cantas una venta tienes hasta 4 días para ingresarla. Si el plazo incluye un fin de semana, tienes hasta 6 días. (este ítem solo aplica a carreras)' },
+  { icon: 'refresh-outline', title: 'Actualización del avance', copy: 'El avance de Categorización y Senior se actualiza dos veces por semana en la app.' },
 ] as const;
 
 export default function RulesScreen() {
