@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { internalEmail, isValidRut, normalizeRut } from '../_shared/rut.ts';
-import { approvalCutoff, isRecoveryDevice, proofHash } from '../_shared/recovery-device.ts';
+import { assistedApprovalCutoff, isRecoveryDevice, proofHash } from '../_shared/recovery-device.ts';
 
 const genericMessage = 'Si el RUT tiene una cuenta activa, la solicitud quedó registrada.';
 const validReceipt = (value: unknown): value is string =>
@@ -51,10 +51,7 @@ Deno.serve(async (request) => {
       if (allowed !== true || identity.user.email !== internalEmail(normalizeRut(body.rut))) {
         return privateResponse({ error: 'Acceso no habilitado.' }, 403);
       }
-      const now = new Date().toISOString();
-      const { error: cleanupError } = await admin.from('password_recovery_devices').delete()
-        .eq('user_id', identity.user.id).lte('expires_at', now);
-      if (cleanupError) throw cleanupError;
+      // An expired enrollment cannot start a reset, but can finish one already approved.
       const { error } = await admin.from('password_recovery_devices').upsert({
         user_id: identity.user.id, proof_hash: hash, expires_at: new Date(Date.now() + 180 * 86_400_000).toISOString(),
       });
@@ -65,12 +62,13 @@ Deno.serve(async (request) => {
     if (body.action === 'status') {
       if (!validReceipt(body.receipt)) return privateResponse({ approved: false });
       const { data, error } = await admin.from('password_reset_requests')
-        .select('user_id,device_proof_hash').eq('notice_id', body.receipt).eq('status', 'resolved')
-        .is('consumed_at', null).gte('approved_at', approvalCutoff()).maybeSingle();
+        .select('user_id,device_proof_hash,approved_at').eq('notice_id', body.receipt).eq('status', 'resolved')
+        .is('consumed_at', null).not('approved_at', 'is', null).maybeSingle();
       if (error) throw error;
       const automatic = Boolean(data?.device_proof_hash);
-      const approved = Boolean(data && (!automatic || (hash === data.device_proof_hash
-        && await isRecoveryDevice(admin, data.user_id, hash))));
+      const approved = Boolean(data && (automatic
+        ? hash === data.device_proof_hash && await isRecoveryDevice(admin, data.user_id, hash, { alreadyApproved: true })
+        : data.approved_at >= assistedApprovalCutoff()));
       return privateResponse({ approved, automatic: approved && automatic });
     }
 
@@ -84,12 +82,12 @@ Deno.serve(async (request) => {
       const { data: target, error: targetError } = await admin.from('profiles').select('id')
         .eq('rut', rut).eq('active', true).eq('employment_status', 'active').maybeSingle();
       if (targetError) throw targetError;
-      if (!target || !await isRecoveryDevice(admin, target.id, hash)) return notApproved();
+      if (!target || !await isRecoveryDevice(admin, target.id, hash, { alreadyApproved: true })) return notApproved();
       const claimedAt = new Date().toISOString();
       const { data: claim, error: claimError } = await admin.from('password_reset_requests')
         .update({ consumed_at: claimedAt })
         .eq('user_id', target.id).eq('notice_id', body.receipt).eq('device_proof_hash', hash)
-        .eq('status', 'resolved').is('consumed_at', null).gte('approved_at', approvalCutoff())
+        .eq('status', 'resolved').is('consumed_at', null).not('approved_at', 'is', null)
         .select('id').maybeSingle();
       if (claimError) throw claimError;
       if (!claim) return notApproved();
@@ -119,6 +117,9 @@ Deno.serve(async (request) => {
         await Promise.all([
           admin.from('profiles').update({ must_change_password: false }).eq('id', target.id),
           admin.from('password_recovery_devices').delete().eq('user_id', target.id),
+          admin.from('password_reset_requests').update({ consumed_at: claimedAt })
+            .eq('user_id', target.id).eq('status', 'resolved').is('consumed_at', null)
+            .not('device_proof_hash', 'is', null),
         ]);
         return privateResponse({ ok: true });
       } finally {
@@ -144,13 +145,15 @@ Deno.serve(async (request) => {
     if (profileError) return privateResponse({ error: 'Servicio no disponible.' }, 503);
     if (!profile) return requested();
 
+    if (hash && await isRecoveryDevice(admin, profile.id, hash, { alreadyApproved: true })) {
+      const { data: approved, error: approvedError } = await admin.from('password_reset_requests')
+        .select('notice_id').eq('user_id', profile.id).eq('status', 'resolved').eq('device_proof_hash', hash)
+        .is('consumed_at', null).not('approved_at', 'is', null)
+        .order('approved_at', { ascending: false }).limit(1).maybeSingle();
+      if (approvedError) throw approvedError;
+      if (approved?.notice_id) return requested(approved.notice_id);
+    }
     const trustedHash = await isRecoveryDevice(admin, profile.id, hash) ? hash : null;
-    const { data: approved, error: approvedError } = await admin.from('password_reset_requests')
-      .select('notice_id,device_proof_hash').eq('user_id', profile.id).eq('status', 'resolved')
-      .not('device_proof_hash', 'is', null).is('consumed_at', null)
-      .gte('approved_at', approvalCutoff()).order('approved_at', { ascending: false }).limit(1).maybeSingle();
-    if (approvedError) throw approvedError;
-    if (approved) return requested(trustedHash === approved.device_proof_hash ? approved.notice_id : receipt);
 
     const { data: pending, error: pendingError } = await admin
       .from('password_reset_requests')

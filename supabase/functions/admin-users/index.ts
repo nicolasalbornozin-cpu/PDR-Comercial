@@ -229,6 +229,11 @@ Deno.serve(async (request) => {
         }
         return jsonResponse({ error: 'No fue posible aprobar la recuperación. Inténtalo nuevamente.' }, 503);
       }
+      let earlier = admin.from('password_reset_requests').update({ consumed_at: new Date().toISOString() })
+        .eq('user_id', target.id).eq('status', 'resolved').is('consumed_at', null)
+        .not('device_proof_hash', 'is', null).lt('approved_at', claimedAt);
+      if (approving) earlier = earlier.neq('id', requestId);
+      await earlier;
       await admin.from('admin_audit_logs').insert({
         admin_id: callerProfile.id,
         action: approving ? 'password_recovery_approved' : 'password_recovery_code_issued',
@@ -256,6 +261,9 @@ Deno.serve(async (request) => {
         handled_by: callerProfile.id,
         handled_at: new Date().toISOString(),
       }).eq('user_id', userId).eq('status', 'pending');
+      await admin.from('password_reset_requests').update({ consumed_at: new Date().toISOString() })
+        .eq('user_id', userId).eq('status', 'resolved').is('consumed_at', null)
+        .not('device_proof_hash', 'is', null);
       await admin.from('admin_audit_logs').insert({ admin_id: callerProfile.id, action: 'password_reset', target_user_id: userId });
       return jsonResponse({ ok: true });
     }

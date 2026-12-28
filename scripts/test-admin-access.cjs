@@ -29,7 +29,9 @@ async function requestWithAccess(access, role = 'admin', active = true, authenti
     from(table) {
       if (table === 'admin_audit_logs') return { insert: async row => { audits.push({ ...row }); } };
       if (table === 'password_reset_requests') return {
-        ...chain, or() { return this; }, update(values) { updates.push({ ...values }); return this; },
+        ...chain,
+        or() { return this; }, is() { return this; }, not() { return this; }, lt() { return this; }, neq() { return this; },
+        update(values) { updates.push({ ...values }); return this; },
         maybeSingle: async () => ({ data: { id: 'request', notice_id: 'receipt', device_proof_hash: 'trusted-hash' } }),
       };
       profileReads++;
@@ -89,6 +91,7 @@ async function requestWithAccess(access, role = 'admin', active = true, authenti
   assert.deepEqual(automatic.body, { ok: true, noticeAvailable: true, automatic: true });
   assert.deepEqual(automatic.generated, []);
   assert.equal(automatic.updates[1].device_proof_hash, 'trusted-hash');
+  assert.equal(typeof automatic.updates[2].consumed_at, 'string');
   const manual = await requestWithAccess({ data: true }, 'admin', true, true, false, undefined, { trusted: false });
   assert.equal(manual.status, 200);
   assert.equal(manual.body.automatic, false);

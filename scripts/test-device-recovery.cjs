@@ -9,15 +9,15 @@ const code = ts.transpileModule(readFileSync('supabase/functions/password-reset-
 const receipt = '40ea408b-e1b1-4e82-b59b-8cf8a42e43c6';
 const rut = '123456785';
 const deviceProof = 'a'.repeat(64);
-const approvedAt = '2026-12-28T15:00:00.000Z';
+const oldApproval = '2025-12-28T15:00:00.000Z';
 
 function fixture({ allowed = true, approved = true } = {}) {
   const rows = {
     profiles: [{ id: 'person', rut, active: true, employment_status: 'active' }],
-    password_recovery_devices: [{ user_id: 'person', proof_hash: deviceProof }],
+    password_recovery_devices: [{ user_id: 'person', proof_hash: deviceProof, expired: true }],
     password_reset_requests: [{
       id: 'request', user_id: 'person', notice_id: receipt, device_proof_hash: deviceProof,
-      status: approved ? 'resolved' : 'pending', approved_at: approved ? approvedAt : null, consumed_at: null,
+      status: approved ? 'resolved' : 'pending', approved_at: approved ? oldApproval : null, consumed_at: null,
     }],
   };
   const changes = [];
@@ -39,7 +39,11 @@ function fixture({ allowed = true, approved = true } = {}) {
       }
       return {
         eq(key, value) { predicates.push(row => row[key] === value); return this; },
-        gte(key, value) { predicates.push(row => row[key] !== null && row[key] >= value); return this; },
+        not(key, operator, value) {
+          assert.equal(operator, 'is');
+          predicates.push(row => row[key] !== value);
+          return this;
+        },
         is(key, value) { return this.eq(key, value); },
         select() { return this; },
         update(value) { update = value; return this; },
@@ -68,9 +72,10 @@ function fixture({ allowed = true, approved = true } = {}) {
       if (name.endsWith('/cors.ts')) return { corsHeaders: {}, jsonResponse: (body, status = 200) => new Response(JSON.stringify(body), { status }) };
       if (name.endsWith('/rut.ts')) return { internalEmail: id => id + '@pdr.internal', normalizeRut: value => value, isValidRut: value => value === rut };
       if (name.endsWith('/recovery-device.ts')) return {
-        approvalCutoff: () => '2026-12-28T14:30:00.000Z',
+        assistedApprovalCutoff: () => '2026-12-28T14:30:00.000Z',
         proofHash: async value => typeof value === 'string' ? value : null,
-        isRecoveryDevice: async (_, userId, hash) => rows.password_recovery_devices.some(row => row.user_id === userId && row.proof_hash === hash),
+        isRecoveryDevice: async (_, userId, hash, { alreadyApproved = false } = {}) =>
+          rows.password_recovery_devices.some(row => row.user_id === userId && row.proof_hash === hash && (alreadyApproved || !row.expired)),
       };
       if (name.includes('edge-runtime')) return {};
       throw Error('Unexpected import ' + name);
@@ -87,6 +92,9 @@ function fixture({ allowed = true, approved = true } = {}) {
 async function test() {
   const reset = { action: 'recover', rut, receipt, deviceProof, password: 'NuevaClave12' };
   const setup = fixture();
+  const assisted = fixture();
+  assisted.rows.password_reset_requests[0].device_proof_hash = null;
+  assert.equal((await assisted.call({ action: 'status', receipt })).data.approved, false);
   assert.equal((await setup.call({ action: 'status', receipt })).data.approved, false);
   assert.equal((await setup.call({ action: 'status', receipt, deviceProof })).data.automatic, true);
   assert.equal((await setup.call({ ...reset, deviceProof: undefined })).status, 409);
@@ -103,7 +111,7 @@ async function test() {
   assert.deepEqual(setup.changes, [reset.password, 'global']);
   assert.equal(setup.rows.password_recovery_devices.length, 0);
   assert.equal((await setup.call({ action: 'status', receipt, deviceProof })).data.approved, false);
-  console.log('PASS: la aprobación está vinculada al dispositivo y al RUT, se usa una sola vez y conserva los controles de acceso.');
+  console.log('PASS: una aprobación antigua funciona una sola vez con su dispositivo y RUT, incluso después de expirar la inscripción del dispositivo.');
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });
