@@ -1,4 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getRandomBytesAsync } from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 import { currentUser, demoAdminUser } from '@/data/mockData';
 import { createRecoveryClient, isSupabaseConfigured, supabase } from '@/services/supabase';
@@ -10,6 +13,44 @@ import { individualSheetService, WorkerRow, workerUser } from './individualSheet
 
 const authMode: 'demo' | 'supabase' = isSupabaseConfigured ? 'supabase' : 'demo';
 const recoveryReceiptKey = 'pdr.recovery-notice-receipt';
+const verifiedReceiptKey = 'pdr.recovery-request';
+const recoveryStorage = Platform.OS === 'web' ? AsyncStorage : {
+  getItem: (key: string) => SecureStore.getItemAsync(key),
+  setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value, {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  }),
+  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
+};
+
+async function rememberRecoveryDevice(rut: string, accessToken: string) {
+  const normalized = normalizeRut(rut);
+  if (!supabase || !isValidRut(normalized)) return;
+  const key = 'pdr.recovery-device.' + normalized;
+  let deviceProof = await recoveryStorage.getItem(key);
+  if (!deviceProof) {
+    deviceProof = Array.from(await getRandomBytesAsync(32), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    await recoveryStorage.setItem(key, deviceProof);
+  }
+  await supabase.functions.invoke('password-reset-request', {
+    headers: { Authorization: 'Bearer ' + accessToken },
+    body: { action: 'enroll', rut: normalized, deviceProof },
+    timeout: 8_000,
+  });
+}
+
+async function recoveryRequest(): Promise<{ receipt: string; rut: string } | null> {
+  const saved = await recoveryStorage.getItem(verifiedReceiptKey);
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    if (typeof parsed?.receipt === 'string' && typeof parsed?.rut === 'string') return parsed;
+  }
+  const legacy = await AsyncStorage.getItem(recoveryReceiptKey);
+  return legacy ? { receipt: legacy, rut: '' } : null;
+}
+
+async function forgetRecoveryRequest() {
+  await Promise.all([recoveryStorage.removeItem(verifiedReceiptKey), AsyncStorage.removeItem(recoveryReceiptKey)]);
+}
 
 interface ProfileRow {
   id: string;
@@ -129,7 +170,9 @@ export const authService = {
     const { data } = await supabase.auth.getSession();
     if (!data.session?.user) return null;
     try {
-      return await getProfile(data.session.user.id);
+      const profile = await getProfile(data.session.user.id);
+      void rememberRecoveryDevice(profile.rut, data.session.access_token).catch(() => undefined);
+      return profile;
     } catch {
       await supabase.auth.signOut();
       return null;
@@ -150,7 +193,9 @@ export const authService = {
       password,
     });
     if (error) throw new Error('RUT o contraseña incorrectos.');
-    return getProfile(data.user.id);
+    const profile = await getProfile(data.user.id);
+    if (data.session) void rememberRecoveryDevice(profile.rut, data.session.access_token).catch(() => undefined);
+    return profile;
   },
 
   async requestPasswordReset(rut: string): Promise<void> {
@@ -159,23 +204,48 @@ export const authService = {
       await new Promise((resolve) => setTimeout(resolve, 350));
       return;
     }
-    const receipt = await AsyncStorage.getItem(recoveryReceiptKey);
+    const normalized = normalizeRut(rut);
+    const previous = await recoveryRequest();
+    const deviceProof = await recoveryStorage.getItem('pdr.recovery-device.' + normalized);
     const { data, error } = await supabase.functions.invoke('password-reset-request', {
-      body: { rut: normalizeRut(rut), receipt },
+      body: { action: 'request', rut: normalized, receipt: previous?.rut === normalized ? previous.receipt : null, deviceProof },
     });
     if (error) throw new Error('No fue posible registrar la solicitud. Inténtalo nuevamente.');
-    if (typeof data?.receipt === 'string') await AsyncStorage.setItem(recoveryReceiptKey, data.receipt);
+    if (typeof data?.receipt === 'string') {
+      await recoveryStorage.setItem(verifiedReceiptKey, JSON.stringify({ receipt: data.receipt, rut: normalized }));
+    }
   },
 
-  async hasApprovedRecovery(): Promise<boolean | null> {
-    if (!supabase) return false;
-    const receipt = await AsyncStorage.getItem(recoveryReceiptKey);
-    if (!receipt) return false;
+  async recoveryStatus(): Promise<'automatic' | 'code' | 'waiting' | null> {
+    if (!supabase) return 'waiting';
+    const pending = await recoveryRequest();
+    if (!pending) return 'waiting';
+    const deviceProof = pending.rut ? await recoveryStorage.getItem('pdr.recovery-device.' + pending.rut) : null;
     const { data, error } = await supabase.functions.invoke('password-reset-request', {
-      body: { action: 'status', receipt },
+      body: { action: 'status', receipt: pending.receipt, deviceProof },
+      timeout: 8_000,
     });
     if (error || typeof data?.approved !== 'boolean') return null;
-    return data.approved;
+    return data.approved ? (data.automatic ? 'automatic' : 'code') : 'waiting';
+  },
+
+  async recoverOnDevice(rut: string, password: string, confirmation: string): Promise<void> {
+    const validation = registrationValidation(rut, password, confirmation);
+    if (validation) throw new Error(validation);
+    const normalized = normalizeRut(rut);
+    const pending = await recoveryRequest();
+    const deviceProof = await recoveryStorage.getItem('pdr.recovery-device.' + normalized);
+    if (!supabase || pending?.rut !== normalized || !deviceProof) {
+      throw new Error('Ingresa el mismo RUT que usaste al solicitar la recuperación en este dispositivo.');
+    }
+    const { data, error } = await supabase.functions.invoke('password-reset-request', {
+      body: { action: 'recover', receipt: pending.receipt, rut: normalized, deviceProof, password },
+    });
+    if (error || data?.ok !== true) {
+      const detail = await error?.context?.json?.().catch(() => null);
+      throw new Error(detail?.error ?? 'No fue posible confirmar el cambio. Intenta iniciar sesión con la nueva contraseña.');
+    }
+    await forgetRecoveryRequest().catch(() => undefined);
   },
 
   async recoverPassword(rut: string, code: string, password: string, confirmation: string): Promise<void> {
@@ -203,7 +273,7 @@ export const authService = {
       if (result.error) {
         throw new Error('No fue posible guardar la contraseña. Solicita un nuevo código al administrador.');
       }
-      await AsyncStorage.removeItem(recoveryReceiptKey).catch(() => undefined);
+      await forgetRecoveryRequest().catch(() => undefined);
     } finally {
       await recovery.auth.signOut().catch(() => undefined);
     }

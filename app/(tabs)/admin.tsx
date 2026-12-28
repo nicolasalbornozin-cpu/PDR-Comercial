@@ -1,4 +1,3 @@
-import { MascotMessage } from '@/components/MascotMessage';
 import {IndependentSheetUpload} from '@/components/IndependentSheetUpload';
 import {AppUpdateStatus} from '@/components/AppUpdateStatus';
 import { RegistrationControls } from '@/components/RegistrationControls';
@@ -14,6 +13,7 @@ import { FormField } from '@/components/FormField';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { useAuth } from '@/hooks/useAuth';
 import { adminService } from '@/services/adminService';
+import { notificationService } from '@/services/notificationService';
 import { colors, radii, shadows, spacing, typography } from '@/theme';
 import { AdminUser, employmentStatusLabels, PasswordResetRequest, roleLabels, UserRole } from '@/types';
 import { formatRut } from '@/utils/rut';
@@ -44,7 +44,6 @@ function AdminDashboard() {
   const [supervisorRut, setSupervisorRut] = useState('');
   const [salesManagerRut, setSalesManagerRut] = useState('');
 
-  const [resetTarget, setResetTarget] = useState<{ account: AdminUser; request: PasswordResetRequest } | null>(null);
   const [recoveryCode, setRecoveryCode] = useState<{ name: string; code: string } | null>(null);
 
   async function refreshUsers() {
@@ -125,18 +124,23 @@ function AdminDashboard() {
     }
   }
 
-  async function approveRecovery() {
-    if (!resetTarget || busy) return;
+  async function approveRecovery(account: AdminUser, request: PasswordResetRequest) {
+    if (busy) return;
     clearFeedback();
     setBusy(true);
     try {
-      const { account, request } = resetTarget;
-      const { code, noticeAvailable } = await adminService.approveRecovery(request.id, account.id);
-      setRecoveryCode({ name: account.name, code });
-      setMessage(noticeAvailable
-        ? 'Solicitud aprobada. El aviso aparecerá en el dispositivo desde el que se hizo la solicitud.'
-        : 'Solicitud aprobada. La persona puede usar el código desde «¿Olvidaste tu contraseña?».');
-      setResetTarget(null);
+      const { automatic, code } = await adminService.approveRecovery(request.id, account.id);
+      if (code) setRecoveryCode({ name: account.name, code });
+      setMessage(automatic
+        ? 'Restablecimiento aprobado. La persona puede crear su nueva contraseña en el dispositivo desde el que lo solicitó.'
+        : 'La solicitud llegó de un dispositivo sin verificar. Confirma la identidad de la persona antes de entregarle el código.');
+      if (automatic) {
+        void notificationService.send({
+          requestId: request.id, audience: 'person', target: account.id,
+          title: 'Recuperación de acceso aprobada',
+          body: 'Para crear tu contraseña nueva, abre la pantalla de inicio de sesión en el mismo dispositivo donde solicitaste la recuperación.',
+        }).catch(() => undefined);
+      }
       await refreshUsers();
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'No fue posible aprobar la recuperación.');
@@ -164,7 +168,7 @@ function AdminDashboard() {
               ['notices', 'Avisos'],
             ] as [AdminSection, string][]).map(([value, label]) => (
               <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected: section === value}}
-                disabled={busy} onPress={() => { setSection(value); clearFeedback(); setResetTarget(null); if (value === 'resets') void refreshUsers(); }} style={[styles.tab, section === value && styles.tabActive]}>
+                disabled={busy} onPress={() => { setSection(value); clearFeedback(); if (value === 'resets') void refreshUsers(); }} style={[styles.tab, section === value && styles.tabActive]}>
                 <Text style={[styles.tabText, section === value && styles.tabTextActive]}>{label}</Text>
               </Pressable>
             ))}
@@ -240,18 +244,11 @@ function AdminDashboard() {
                     <Text style={styles.accountName}>{account.name}</Text>
                     <Text style={styles.accountMeta}>{formatRut(account.rut)} · {request.requestCount} solicitud(es)</Text>
                   </View>
-                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => setResetTarget({ account, request })} style={styles.resetButton}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Restablecer cuenta de ${account.name}`} disabled={busy} onPress={() => void approveRecovery(account, request)} style={styles.resetButton}>
                     <Text style={styles.resetText}>Restablecer cuenta</Text>
                   </Pressable>
                 </View>
               ))}
-              {resetTarget ? (
-                <View style={styles.resetForm}>
-                  <MascotMessage compact>¿Aprobar la recuperación para {resetTarget.account.name}? Después de verificar su identidad, comparte el código para que pueda elegir su contraseña.</MascotMessage>
-                  <AppButton label="Aceptar recuperación" loading={busy} onPress={approveRecovery} />
-                  <AppButton disabled={busy} label="Cancelar" onPress={() => setResetTarget(null)} variant="secondary" />
-                </View>
-              ) : null}
             </View>
           ) : null}
         </View>
@@ -305,6 +302,5 @@ const styles = StyleSheet.create({
   statusText: { color: colors.text, fontFamily: typography.sans, fontSize: 9, fontWeight: '900' },
   resetButton: { backgroundColor: colors.goldSoft, borderRadius: radii.pill, paddingHorizontal: 12, paddingVertical: 8 },
   resetText: { color: colors.goldText, fontFamily: typography.sans, fontSize: 9, fontWeight: '900' },
-  resetForm: { borderTopColor: colors.border, borderTopWidth: 1, gap: spacing.md, paddingTop: spacing.lg },
   empty: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 12, paddingVertical: spacing.xl, textAlign: 'center' },
 });

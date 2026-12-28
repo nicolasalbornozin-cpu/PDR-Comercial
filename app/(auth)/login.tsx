@@ -21,17 +21,19 @@ export default function LoginScreen() {
   const { authMode, isLoading, requestPasswordReset, signIn } = useAuth();
   const [rut, setRut] = useState(authMode === 'demo' ? demoAdminUser.rut : '');
   const [password, setPassword] = useState(authMode === 'demo' ? 'demo1234' : '');
-  const [mode, setMode] = useState<'login' | 'recover' | 'request'>('login');
+  const [mode, setMode] = useState<'login' | 'recover' | 'request' | 'code'>('login');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [recoveryApproved, setRecoveryApproved] = useState(false);
+  const [recoveryStatus, setRecoveryStatus] = useState<'automatic' | 'code' | 'waiting'>('waiting');
+  const isRecoveryForm = mode === 'recover' || mode === 'code';
   const matching = newPassword.length > 0 && newPassword === confirmation;
-  const readyToRecover = matching && isStrongRegistrationPassword(newPassword) && /^\d{6,10}$/.test(recoveryCode.trim());
-  const title = mode === 'recover' ? 'Restablecer contraseña' : mode === 'request' ? 'Solicitar recuperación' : 'Bienvenido';
+  const readyToRecover = isValidRut(rut) && matching && isStrongRegistrationPassword(newPassword)
+    && (mode === 'recover' ? recoveryStatus === 'automatic' : /^\d{6,10}$/.test(recoveryCode.trim()));
+  const title = isRecoveryForm ? 'Restablecer contraseña' : mode === 'request' ? 'Solicitar recuperación' : 'Bienvenido';
 
   useEffect(() => {
     if (authMode !== 'supabase') return;
@@ -41,8 +43,8 @@ export default function LoginScreen() {
       if (checking || AppState.currentState !== 'active') return;
       checking = true;
       try {
-        const approved = await authService.hasApprovedRecovery();
-        if (mounted && approved !== null) setRecoveryApproved(approved);
+        const status = await authService.recoveryStatus();
+        if (mounted && status !== null) setRecoveryStatus(status);
       } catch {
         // A storage or connection error can be retried on the next refresh.
       } finally {
@@ -74,13 +76,18 @@ export default function LoginScreen() {
     setError('');
   }
 
+  function openApprovedRecovery() {
+    if (recoveryStatus === 'automatic') setRut('');
+    changeMode(recoveryStatus === 'automatic' ? 'recover' : 'code');
+  }
+
   async function handleLogin() {
     if (!isValidRut(rut)) {
       setError('Ingresa un RUT válido.');
       return;
     }
     if (password === '') {
-      changeMode('recover');
+      changeMode('request');
       return;
     }
     setError('');
@@ -98,7 +105,9 @@ export default function LoginScreen() {
     setMessage('');
     try {
       await requestPasswordReset(rut);
-      setMessage('Si tu cuenta está activa, recibiremos la solicitud. Una vez aprobada, verás un aviso en la pantalla de inicio de sesión de este dispositivo.');
+      setMessage('Si tu cuenta está activa, el administrador recibirá la solicitud. Revisa el aviso en esta pantalla desde el mismo dispositivo o navegador.');
+      const status = await authService.recoveryStatus().catch(() => null);
+      if (status !== null) setRecoveryStatus(status);
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'No fue posible registrar la solicitud.');
     } finally {
@@ -111,8 +120,9 @@ export default function LoginScreen() {
     setBusy(true);
     setError('');
     try {
-      await authService.recoverPassword(rut, recoveryCode, newPassword, confirmation);
-      setRecoveryApproved(false);
+      if (mode === 'recover') await authService.recoverOnDevice(rut, newPassword, confirmation);
+      else await authService.recoverPassword(rut, recoveryCode, newPassword, confirmation);
+      setRecoveryStatus('waiting');
       changeMode('login');
       setMessage('Contraseña actualizada. Inicia sesión con tu RUT y tu nueva contraseña.');
     } catch (recoveryError) {
@@ -134,14 +144,15 @@ export default function LoginScreen() {
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>
             {mode === 'recover'
-              ? 'Escribe el código que te entregó el administrador y elige tu nueva contraseña.'
+              ? 'Vuelve a ingresar tu RUT y elige tu nueva contraseña.'
+              : mode === 'code' ? 'Escribe el código que te entregó el administrador y elige tu nueva contraseña.'
               : mode === 'request' ? 'Envía una solicitud al administrador usando tu RUT.' : 'Ingresa con tu RUT sin puntos ni guion'}
           </Text>
           <View style={styles.form}>
-            {recoveryApproved ? (
+            {recoveryStatus !== 'waiting' ? (
               <View style={styles.notice} accessibilityLiveRegion="polite">
                 <Text style={styles.match}>Tu solicitud de recuperación fue aprobada.</Text>
-                {mode !== 'recover' ? <AppButton label="Crear nueva contraseña" onPress={() => changeMode('recover')} variant="secondary" /> : null}
+                {!isRecoveryForm ? <AppButton label={recoveryStatus === 'automatic' ? 'Crear nueva contraseña' : 'Ingresar código de recuperación'} onPress={openApprovedRecovery} variant="secondary" /> : null}
               </View>
             ) : null}
             <FormField
@@ -166,9 +177,9 @@ export default function LoginScreen() {
                 ) : null}
               </>
             ) : null}
-            {mode === 'recover' ? (
+            {isRecoveryForm ? (
               <>
-                <FormField autoComplete="one-time-code" editable={!busy} icon="key-outline" keyboardType="number-pad" label="Código de recuperación" maxLength={10} onChangeText={(value) => { setRecoveryCode(value); setError(''); }} value={recoveryCode} />
+                {mode === 'code' ? <FormField autoComplete="one-time-code" editable={!busy} icon="key-outline" keyboardType="number-pad" label="Código de recuperación" maxLength={10} onChangeText={(value) => { setRecoveryCode(value); setError(''); }} value={recoveryCode} /> : null}
                 <FormField autoCapitalize="none" autoComplete="new-password" confirmed={matching} editable={!busy} icon="lock-closed-outline" label="Nueva contraseña" maxLength={72} onChangeText={(value) => { setNewPassword(value); setError(''); }} password value={newPassword} />
                 <Text style={styles.subtitle}>Usa 8 o más caracteres, con mayúscula, minúscula y número.</Text>
                 <FormField autoCapitalize="none" autoComplete="new-password" confirmed={matching} editable={!busy} icon="lock-closed-outline" label="Confirmar nueva contraseña" maxLength={72} onChangeText={(value) => { setConfirmation(value); setError(''); }} password value={confirmation} />
@@ -178,7 +189,7 @@ export default function LoginScreen() {
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {message ? <Text accessibilityRole="alert" style={styles.success}>{message}</Text> : null}
 
-            {mode === 'recover' ? (
+            {isRecoveryForm ? (
               <>
                 <AppButton disabled={!readyToRecover} label="Guardar nueva contraseña" loading={busy} onPress={handleRecover} />
                 <AppButton disabled={busy} label="Solicitar ayuda al administrador" onPress={() => changeMode('request')} variant="ghost" />
@@ -187,13 +198,14 @@ export default function LoginScreen() {
             ) : mode === 'request' ? (
               <>
                 <AppButton label="Enviar solicitud" loading={busy} onPress={handleResetRequest} />
-                <AppButton disabled={busy} label="Volver a recuperar contraseña" onPress={() => changeMode('recover')} variant="secondary" />
+                <AppButton disabled={busy} label="Ya tengo un código de recuperación" onPress={() => changeMode('code')} variant="ghost" />
+                <AppButton disabled={busy} label="Volver a iniciar sesión" onPress={() => changeMode('login')} variant="secondary" />
               </>
             ) : (
               <>
                 <AppButton label="Iniciar sesión" loading={isLoading} onPress={handleLogin} />
                 <AppButton label="Primera vez · Crear contraseña" onPress={() => router.push('/(auth)/register')} variant="secondary" />
-                <Pressable accessibilityRole="button" onPress={() => changeMode('recover')} style={styles.forgotButton}>
+                <Pressable accessibilityRole="button" onPress={() => changeMode('request')} style={styles.forgotButton}>
                   <Text style={styles.link}>¿Olvidaste tu contraseña?</Text>
                 </Pressable>
               </>

@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3'
 
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { internalEmail, isValidRut, normalizeRut } from '../_shared/rut.ts';
+import { isRecoveryDevice } from '../_shared/recovery-device.ts';
 
 const allowedRoles = new Set(['seller', 'coordinator', 'sales_manager', 'commercial_manager', 'sales_director', 'audiovisual', 'admin']);
 const allowedEmploymentStatuses = new Set(['active', 'detached', 'medical_leave', 'vacation']);
@@ -164,8 +165,8 @@ Deno.serve(async (request) => {
       return jsonResponse({ ok: true, userId: created.user.id });
     }
 
-    if (body.action === 'issueRecoveryCode' || body.action === 'approveRecovery') {
-      const approving = body.action === 'approveRecovery';
+    if (body.action === 'issueRecoveryCode' || body.action === 'approveRecovery' || body.action === 'approveRecoveryOnDevice') {
+      const approving = body.action !== 'issueRecoveryCode';
       const requestId = String(body.requestId ?? '');
       if (approving && !/^[0-9a-f-]{36}$/i.test(requestId)) {
         return jsonResponse({ error: 'La solicitud no es válida.' }, 400);
@@ -189,25 +190,35 @@ Deno.serve(async (request) => {
 
       const claimedAt = new Date().toISOString();
       let noticeAvailable = false;
+      let deviceProofHash: string | null = null;
       if (approving) {
         const { data, error } = await admin.from('password_reset_requests')
           .update({ handled_by: callerProfile.id, handled_at: claimedAt })
           .eq('id', requestId).eq('user_id', target.id).eq('status', 'pending')
           .or(`handled_at.is.null,handled_at.lt.${new Date(Date.now() - 120_000).toISOString()}`)
-          .select('notice_id').maybeSingle();
+          .select('notice_id,device_proof_hash').maybeSingle();
         if (error) throw error;
         if (!data) return jsonResponse({ error: 'La solicitud ya fue atendida o se está procesando.' }, 409);
         noticeAvailable = Boolean(data.notice_id);
+        deviceProofHash = data.device_proof_hash;
       }
 
-      let code: string;
+      let code: string | undefined;
+      let automatic = false;
       try {
-        const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'recovery', email });
-        if (linkError || !link.properties?.email_otp) throw new Error('No se pudo emitir el código.');
-        code = link.properties.email_otp;
+        automatic = body.action === 'approveRecoveryOnDevice' && noticeAvailable
+          && await isRecoveryDevice(admin, target.id, deviceProofHash);
+        if (!automatic) {
+          const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+          if (linkError || !link.properties?.email_otp) throw new Error('No se pudo emitir el código.');
+          code = link.properties.email_otp;
+        }
         if (approving) {
           const { data, error } = await admin.from('password_reset_requests')
-            .update({ status: 'resolved', approved_at: new Date().toISOString() })
+            .update({
+              status: 'resolved', approved_at: new Date().toISOString(),
+              device_proof_hash: automatic ? deviceProofHash : null,
+            })
             .eq('id', requestId).eq('status', 'pending').eq('handled_at', claimedAt).select('id').maybeSingle();
           if (error || !data) throw new Error('No se pudo registrar la aprobación.');
         }
@@ -223,7 +234,11 @@ Deno.serve(async (request) => {
         action: approving ? 'password_recovery_approved' : 'password_recovery_code_issued',
         target_user_id: target.id,
       });
-      const response = jsonResponse({ ok: true, code, noticeAvailable });
+      const response = jsonResponse({
+        ok: true, code,
+        ...(approving ? { noticeAvailable } : {}),
+        ...(body.action === 'approveRecoveryOnDevice' ? { automatic } : {}),
+      });
       response.headers.set('Cache-Control', 'no-store');
       return response;
     }
