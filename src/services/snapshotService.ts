@@ -329,6 +329,12 @@ function demoDashboard(): DashboardData {
   };
 }
 
+const dashboards = new Map<string, { expires: number; request: Promise<DashboardData> }>();
+
+export function clearDashboardCache() {
+  dashboards.clear();
+}
+
 export const snapshotService = {
   async getRankingHeader(user: User, period: RankingPeriod, options: SnapshotRequestOptions = {}) {
     const slot = period === 'monthly' ? options.rankingSlot ?? 'current' : 'current';
@@ -370,8 +376,21 @@ export const snapshotService = {
   async getDashboard(user: User, options: SnapshotRequestOptions = {}): Promise<DashboardData> {
     if (options.preview && user.id.startsWith('preview-')) return previewDashboard(user);
     if (!supabase) return demoDashboard();
-    return individualSheetService.dashboard(user);
-
+    const key = JSON.stringify([user.id, user.rut, user.role, Boolean(options.preview)]);
+    const now = Date.now();
+    for (const [id, entry] of dashboards) if (entry.expires <= now) dashboards.delete(id);
+    const cached = dashboards.get(key);
+    if (cached) return cached.request;
+    const entry = { expires: Infinity, request: individualSheetService.dashboard(user) };
+    dashboards.set(key, entry);
+    try {
+      const result = await entry.request;
+      entry.expires = Date.now() + 20_000;
+      return result;
+    } catch (error) {
+      if (dashboards.get(key) === entry) dashboards.delete(key);
+      throw error;
+    }
   },
 
   async getRanking(user: User, period: RankingPeriod, options: SnapshotRequestOptions = {}): Promise<RankingEntry[]> {

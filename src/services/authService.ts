@@ -22,20 +22,24 @@ const recoveryStorage = Platform.OS === 'web' ? AsyncStorage : {
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
 };
 
-async function rememberRecoveryDevice(rut: string, accessToken: string) {
+const recoveryEnrollmentAt = new Map<string, number>();
+
+async function rememberRecoveryDevice(rut: string, accessToken: string, force = false) {
   const normalized = normalizeRut(rut);
   if (!supabase || !isValidRut(normalized)) return;
+  if (!force && Date.now() - (recoveryEnrollmentAt.get(normalized) ?? 0) < 3_600_000) return;
   const key = 'pdr.recovery-device.' + normalized;
   let deviceProof = await recoveryStorage.getItem(key);
   if (!deviceProof) {
     deviceProof = Array.from(await getRandomBytesAsync(32), (byte) => byte.toString(16).padStart(2, '0')).join('');
     await recoveryStorage.setItem(key, deviceProof);
   }
-  await supabase.functions.invoke('password-reset-request', {
+  const { data, error } = await supabase.functions.invoke('password-reset-request', {
     headers: { Authorization: 'Bearer ' + accessToken },
     body: { action: 'enroll', rut: normalized, deviceProof },
     timeout: 8_000,
   });
+  if (!error && data?.ok) recoveryEnrollmentAt.set(normalized, Date.now());
 }
 
 async function recoveryRequest(): Promise<{ receipt: string; rut: string } | null> {
@@ -194,7 +198,7 @@ export const authService = {
     });
     if (error) throw new Error('RUT o contraseña incorrectos.');
     const profile = await getProfile(data.user.id);
-    if (data.session) void rememberRecoveryDevice(profile.rut, data.session.access_token).catch(() => undefined);
+    if (data.session) void rememberRecoveryDevice(profile.rut, data.session.access_token, true).catch(() => undefined);
     return profile;
   },
 

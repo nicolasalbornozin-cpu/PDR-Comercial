@@ -7,28 +7,36 @@ import { GalleryPhoto, NewsArticle, NewsSection } from '@/types';
 import { supabase, supabaseMediaOrigin } from './supabase';
 import { newsMediaPath } from '../utils/newsMedia';
 
-const signedImages = new Map<string, {url: string; until: number}>();
-const signingImages = new Map<string, Promise<string>>();
+const signedMedia = new Map<string, {url: string; until: number}>();
+const signingMedia = new Map<string, Promise<string>>();
 let imageSessionVersion = 0;
-export function clearNewsImageCache() { imageSessionVersion++; signedImages.clear(); signingImages.clear(); }
+export function clearNewsImageCache() { imageSessionVersion++; signedMedia.clear(); signingMedia.clear(); }
 
 export async function resolveNewsImageUrl(value: string): Promise<string> {
   const path = newsMediaPath(value, supabaseMediaOrigin);
-  if (!path || !supabase) throw Error('La fotografía no pertenece al almacenamiento autorizado.');
-  const cached = signedImages.get(path);
+  if (!path) throw Error('La fotografía no pertenece al almacenamiento autorizado.');
+  return resolveSignedMedia('news-media', path);
+}
+
+async function resolveSignedMedia(bucket: 'news-media' | 'news-videos', path: string, renew = false): Promise<string> {
+  const client = supabase;
+  if (!client) throw Error('El archivo no está disponible.');
+  const key = bucket + '/' + path;
+  if (renew) signedMedia.delete(key);
+  const cached = signedMedia.get(key);
   if (cached && cached.until > Date.now()) return cached.url;
-  const pending = signingImages.get(path);
+  const pending = signingMedia.get(key);
   if (pending) return pending;
   const version = imageSessionVersion;
   const request = (async () => {
-    const result = await supabase.storage.from('news-media').createSignedUrl(path, 600);
-    if (result.error) throw Error('No fue posible autorizar la fotografía. Revisa tu sesión.');
+    const result = await client.storage.from(bucket).createSignedUrl(path, 600);
+    if (result.error) throw Error('No fue posible autorizar el archivo. Revisa tu sesión.');
     if (version !== imageSessionVersion) throw Error('La sesión cambió.');
-    signedImages.set(path, {url: result.data.signedUrl, until: Date.now() + 540000});
+    signedMedia.set(key, {url: result.data.signedUrl, until: Date.now() + 540000});
     return result.data.signedUrl;
   })();
-  signingImages.set(path, request);
-  try { return await request; } finally { if (signingImages.get(path) === request) signingImages.delete(path); }
+  signingMedia.set(key, request);
+  try { return await request; } finally { if (signingMedia.get(key) === request) signingMedia.delete(key); }
 }
 
 interface NewsRow {
@@ -164,13 +172,11 @@ export const newsService = {
     return result.data;
   },
 
-  async resolveArticleVideo(path: string): Promise<string> {
+  async resolveArticleVideo(path: string, preview = false, renew = false): Promise<string> {
     if (!supabase || !/^articles\/[a-z0-9][a-z0-9-]{0,119}\.mp4$/.test(path)) {
       throw Error('El video no está disponible.');
     }
-    const { data, error } = await supabase.storage.from('news-videos').createSignedUrl(path, 600);
-    if (error || !data?.signedUrl) throw Error('No se pudo abrir el video. Revisa tu sesión e inténtalo de nuevo.');
-    return data.signedUrl;
+    return resolveSignedMedia('news-videos', preview ? path.replace(/^articles\//, 'previews/') : path, renew);
   },
 
   async getContent(): Promise<NewsContent> {

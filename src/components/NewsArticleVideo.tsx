@@ -10,23 +10,23 @@ import type { NewsArticle } from '@/types';
 
 import { NewsVideoSurface } from './NewsVideoSurface';
 
-function useVideoSource(path: string, attempt = 0) {
+function useVideoSource(path: string, attempt = 0, preview = false) {
   const [result, setResult] = useState<{ path: string; attempt: number; source?: string; error?: boolean }>();
 
   useEffect(() => {
     let active = true;
-    newsService.resolveArticleVideo(path).then(
+    newsService.resolveArticleVideo(path, preview, attempt > 0).then(
       source => { if (active) setResult({ path, attempt, source }); },
       () => { if (active) setResult({ path, attempt, error: true }); },
     );
     return () => { active = false; };
-  }, [attempt, path]);
+  }, [attempt, path, preview]);
 
   return result?.path === path && result.attempt === attempt ? result : undefined;
 }
 
 export function NewsVideoPreview({ path }: { path: string }) {
-  const media = useVideoSource(path);
+  const media = useVideoSource(path, 0, true);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   if (!media?.source || failed) return null;

@@ -12,7 +12,8 @@ export interface WorkerRow {
  coordinator_id:string|null;manager_id:string|null;birth_date:string|null;join_date:string|null;
  team_name?:string|null;
 }
-interface MetricRow {id:string;worker_id:string;source:SheetSource;metrics:SheetMetrics;label:string;period_start:string;period_end:string;published_at:string;sheet_name:string;goal_slot?:'current'|'previous';senior_status:'open'|'closed'|null;rules:GoalRule[]}
+interface MetricRow {id:string;worker_id:string;source:SheetSource;metrics:SheetMetrics;label:string;period_start:string;period_end:string;published_at:string;sheet_name:string;goal_slot?:'current'|'previous';senior_status:'open'|'closed'|null}
+const dashboardMetricColumns = 'id,worker_id,source,metrics,label,period_start,period_end,published_at,sheet_name,goal_slot,senior_status';
 function workerMatcher(workers:WorkerRow[]){
  const byRut=new Map<string,WorkerRow[]>(),byName=new Map<string,WorkerRow[]>();
  const add=(map:Map<string,WorkerRow[]>,key:string,w:WorkerRow)=>map.set(key,[...(map.get(key)??[]),w]);
@@ -32,10 +33,10 @@ export function remainingUfTarget(uf:number|undefined,remaining:unknown):number|
 export function workerUser(w:WorkerRow):User {
  return {id:String(w.id??''),rut:String(w.rut??''),name:String(w.name??''),displayName:w.display_name??undefined,role:w.role,active:w.active,employmentStatus:w.status,teamId:String((w.role==='coordinator'?w.id:w.coordinator_id)??''),teamName:w.team_name??undefined,supervisorId:String(w.coordinator_id??''),salesManagerId:String(w.manager_id??''),avatar:'',email:'',joinDate:String(w.join_date??''),birthDate:w.birth_date?String(w.birth_date):undefined,mustChangePassword:false};
 }
-async function allRows<T>(table:string):Promise<T[]> {
+async function allRows<T>(table:string, columns = '*'):Promise<T[]> {
  if(!supabase)throw Error('Supabase no está configurado.');
  const rows:T[]=[];
- for(let start=0;;start+=500){let query=supabase.from(table).select('*').order(table==='active_worker_metrics'?'worker_id':'id');if(table==='active_worker_metrics')query=query.order('source').order('id');const r=await query.range(start,start+499);if(r.error)throw Error(r.error.message);rows.push(...r.data as T[]);if(r.data.length<500)return rows;}
+ for(let start=0;;start+=500){let query=supabase.from(table).select(columns).order(table==='active_worker_metrics'?'worker_id':'id');if(table==='active_worker_metrics')query=query.order('source').order('id');const r=await query.range(start,start+499);if(r.error)throw Error(r.error.message);rows.push(...r.data as unknown as T[]);if(r.data.length<500)return rows;}
 }
 function goalFields(source:'category'|'senior',v:SheetMetrics,seniorOpen:boolean,rules:GoalRule[]=[]):Partial<MetricSnapshot>{
  const num=(k:string)=>typeof v[k]==='number'?v[k] as number:undefined;
@@ -136,17 +137,27 @@ export const individualSheetService={
   if(r.error)throw Error(r.error.message);return {id:r.data as string,published:records.length,skipped};
  },
  async dashboard(user:User):Promise<DashboardData>{
-  const [allWorkers,allMetrics,settings,count]=await Promise.all([allRows<WorkerRow>('commercial_workers'),allRows<MetricRow>('active_worker_metrics'),allRows<{id:string;label:string}>('platform_settings'),supabase?.rpc('ranking_executive_count')]);
+  const [allWorkers,allMetrics,settings,count]=await Promise.all([
+   allRows<WorkerRow>('commercial_workers','id,rut,name,display_name,role,active,status,coordinator_id,manager_id,birth_date,join_date,team_name'),
+   allRows<MetricRow>('active_worker_metrics',dashboardMetricColumns),allRows<{id:string;label:string}>('platform_settings','id,label'),
+   supabase?.rpc('ranking_executive_count'),
+  ]);
   if(count?.error)throw Error(count.error.message);
   const displayLabels=Object.fromEntries(settings.filter(s=>s.id&&s.label).map(s=>[s.id,s.label]));
   const self=allWorkers.find(w=>w.id===user.id||w.rut===normalizeRut(user.rut));
   if(user.role!=='admin'&&(!self||!self.active||self.status!=='active'))throw Error('Error 444');
-  const totals=await supabase?.rpc('sales_scope_totals',{p_target:user.role==='admin'?null:self?.id??null});if(totals?.error)throw Error(totals.error.message);
   const workers=allWorkers.filter(w=>w.active&&w.status==='active'&&(user.role==='admin'||self?.role==='commercial_manager'||self?.role==='sales_director'||w.id===self?.id||self?.role==='coordinator'&&w.coordinator_id===self.id||self?.role==='sales_manager'&&w.manager_id===self.id));
   const ids=new Set(workers.map(w=>w.id));
   // Keep the authenticated UUID as the UI's own key, while roster joins use stable worker IDs.
   const uiId=(id:string|null)=>id===self?.id?user.id:id??'';
   const rows=allMetrics.filter(m=>ids.has(m.worker_id));
+  const goalUploads=[...new Set(rows.filter(row=>row.source==='category'||row.source==='senior').map(row=>row.id))];
+  const [totals,goalDefinitions]=await Promise.all([
+   supabase?.rpc('sales_scope_totals',{p_target:user.role==='admin'?null:self?.id??null}),
+   goalUploads.length ? supabase?.from('sheet_uploads').select('id,rules').in('id',goalUploads) : undefined,
+  ]);
+  if(totals?.error||goalDefinitions?.error)throw Error((totals?.error??goalDefinitions?.error)?.message);
+  const goalRules=new Map((goalDefinitions?.data??[]).map(row=>[row.id,row.rules as GoalRule[]]));
   const currentMonthStart=rows.find(m=>m.source==='ranking_monthly'&&m.goal_slot!=='previous')?.period_start;
   const validSalesByWorker=new Map(rows.filter(m=>m.source==='production_sellers'&&m.sheet_name==='Ejecutivos').map(m=>[m.worker_id,m]));
   const latest:DashboardData['latestByUser']={},annual:Record<string,number>={},monthly:Record<string,number>={},annualTotal:Record<string,number>={},monthlyTotal:Record<string,number>={},snapshots:MetricSnapshot[]=[];
@@ -156,10 +167,10 @@ export const individualSheetService={
    const id=uiId(row.worker_id),v=row.metrics;
    const m:Partial<MetricSnapshot>={};
    const num=(k:string)=>typeof v[k]==='number'?v[k] as number:undefined;
-   if(row.source==='category')Object.assign(m,goalFields('category',v,seniorOpen,row.rules),{categoryLabel:displayLabels[`category_${row.goal_slot??'current'}`]??row.label});
+   if(row.source==='category')Object.assign(m,goalFields('category',v,seniorOpen,goalRules.get(row.id)),{categoryLabel:displayLabels[`category_${row.goal_slot??'current'}`]??row.label});
    if(row.source==='senior'){
     // Preserve uploaded Q3 figures as historical, never silently erase or relabel them as Q4.
-    Object.assign(m,goalFields('senior',v,row.senior_status==='open',row.rules),{seniorLabel:displayLabels[`senior_${row.goal_slot??'current'}`]??row.label});
+    Object.assign(m,goalFields('senior',v,row.senior_status==='open',goalRules.get(row.id)),{seniorLabel:displayLabels[`senior_${row.goal_slot??'current'}`]??row.label});
    }
    const validSales=validSalesByWorker.get(row.worker_id);
    if(row.source.startsWith('production_')){

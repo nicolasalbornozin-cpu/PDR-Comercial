@@ -6,6 +6,7 @@ import { authService } from '@/services/authService';
 import { suspendDeviceNotifications } from '@/services/deviceNotifications';
 import { clearNewsImageCache } from '@/services/newsService';
 import { resetNewsContentCache } from '@/hooks/useNewsContent';
+import { clearDashboardCache } from '@/services/snapshotService';
 import { User } from '@/types';
 
 interface AuthContextValue {
@@ -49,7 +50,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true, checking = false;
     const clearAccess = () => {
       if (!active) return;
-      clearNewsImageCache(); resetNewsContentCache();
+      clearNewsImageCache(); resetNewsContentCache(); clearDashboardCache();
       setPreviewUser(null); setAuthenticatedUser(null);
     };
     const verify = async () => {
@@ -57,7 +58,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       checking = true;
       try {
         const restored = await authService.restoreSession();
-        if (active) { if (!restored) clearAccess(); else setAuthenticatedUser(restored); }
+        if (!active) return;
+        if (!restored) clearAccess();
+        else setAuthenticatedUser(current => JSON.stringify(current) === JSON.stringify(restored) ? current : restored);
       } catch { clearAccess(); } finally { checking = false; }
     };
     const listener = AppState.addEventListener('change',state=>{if(state==='active')void verify();});
@@ -72,6 +75,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setPreviewUser(null);
       clearNewsImageCache();
       resetNewsContentCache();
+      clearDashboardCache();
       setAuthenticatedUser(await authService.signIn(rut, password));
     } finally {
       setIsLoading(false);
@@ -89,6 +93,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await authService.signOut();
       clearNewsImageCache();
       resetNewsContentCache();
+      clearDashboardCache();
       setPreviewUser(null);
       setAuthenticatedUser(null);
     } finally {
