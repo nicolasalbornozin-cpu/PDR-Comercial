@@ -181,6 +181,7 @@ function AdminDashboard() {
               <Text style={styles.cardTitle}>Código para {recoveryCode.name}</Text>
               <Text selectable style={styles.cardTitle}>{recoveryCode.code}</Text>
               <Text style={styles.cardText}>Entrega el código en privado después de verificar la identidad de la persona. Se usa una sola vez junto con su RUT.</Text>
+              <Text selectable style={styles.cardText}>https://pdr-comercial.expo.app/login?recuperacion=asistida</Text>
               <AppButton label="Ocultar código" variant="secondary" onPress={() => setRecoveryCode(null)} />
             </View>
           ) : null}
@@ -244,8 +245,8 @@ function AdminDashboard() {
                     <Text style={styles.accountName}>{account.name}</Text>
                     <Text style={styles.accountMeta}>{formatRut(account.rut)} · {request.requestCount} solicitud(es)</Text>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Restablecer cuenta de ${account.name}`} disabled={busy} onPress={() => void approveRecovery(account, request)} style={styles.resetButton}>
-                    <Text style={styles.resetText}>Restablecer cuenta</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Restablecer contraseña de ${account.name}`} disabled={busy} onPress={() => void approveRecovery(account, request)} style={styles.resetButton}>
+                    <Text style={styles.resetText}>Restablecer contraseña</Text>
                   </Pressable>
                 </View>
               ))}

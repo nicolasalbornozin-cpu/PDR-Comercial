@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, ImageBackground, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -18,6 +18,7 @@ import { formatRut, isValidRut } from '@/utils/rut';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { recuperacion } = useLocalSearchParams<{ recuperacion?: string }>();
   const { authMode, isLoading, requestPasswordReset, signIn } = useAuth();
   const [rut, setRut] = useState(authMode === 'demo' ? demoAdminUser.rut : '');
   const [password, setPassword] = useState(authMode === 'demo' ? 'demo1234' : '');
@@ -33,7 +34,13 @@ export default function LoginScreen() {
   const matching = newPassword.length > 0 && newPassword === confirmation;
   const readyToRecover = isValidRut(rut) && matching && isStrongRegistrationPassword(newPassword)
     && (mode === 'recover' ? recoveryStatus === 'automatic' : /^\d{6,10}$/.test(recoveryCode.trim()));
-  const title = isRecoveryForm ? 'Restablecer contraseña' : mode === 'request' ? 'Solicitar recuperación' : 'Bienvenido';
+  const awaitingApproval = mode === 'request' && Boolean(message);
+  const showRequestForm = mode === 'request' && !awaitingApproval;
+  const title = isRecoveryForm ? 'Restablecer contraseña' : mode === 'request' ? 'Olvidé mi contraseña' : 'Bienvenido';
+
+  useEffect(() => {
+    if (recuperacion === 'asistida') setMode('code');
+  }, [recuperacion]);
 
   useEffect(() => {
     if (authMode !== 'supabase') return;
@@ -99,13 +106,14 @@ export default function LoginScreen() {
   }
 
   async function handleResetRequest() {
-    if (busy) return;
+    if (busy || !isValidRut(rut)) return;
     setBusy(true);
+    setRecoveryStatus('waiting');
     setError('');
     setMessage('');
     try {
       await requestPasswordReset(rut);
-      setMessage('Si tu cuenta está activa, el administrador recibirá la solicitud. Revisa el aviso en esta pantalla desde el mismo dispositivo o navegador.');
+      setMessage('Solicitud enviada. Cuando el administrador la apruebe, verás el aviso en este dispositivo o navegador.');
       const status = await authService.recoveryStatus().catch(() => null);
       if (status !== null) setRecoveryStatus(status);
     } catch (resetError) {
@@ -142,20 +150,22 @@ export default function LoginScreen() {
 
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>
-            {mode === 'recover'
-              ? 'Vuelve a ingresar tu RUT y elige tu nueva contraseña.'
-              : mode === 'code' ? 'Escribe el código que te entregó el administrador y elige tu nueva contraseña.'
-              : mode === 'request' ? 'Envía una solicitud al administrador usando tu RUT.' : 'Ingresa con tu RUT sin puntos ni guion'}
-          </Text>
+          {mode !== 'request' || showRequestForm ? (
+            <Text style={styles.subtitle}>
+              {mode === 'recover'
+                ? 'Vuelve a ingresar tu RUT y elige tu nueva contraseña.'
+                : mode === 'code' ? 'Escribe el código que te entregó el administrador y elige tu nueva contraseña.'
+                : mode === 'request' ? 'Ingresa tu RUT para solicitar el restablecimiento.' : 'Ingresa con tu RUT sin puntos ni guion'}
+            </Text>
+          ) : null}
           <View style={styles.form}>
-            {recoveryStatus !== 'waiting' ? (
+            {recoveryStatus !== 'waiting' && !showRequestForm ? (
               <View style={styles.notice} accessibilityLiveRegion="polite">
                 <Text style={styles.match}>Tu solicitud de recuperación fue aprobada.</Text>
-                {!isRecoveryForm ? <AppButton label={recoveryStatus === 'automatic' ? 'Crear nueva contraseña' : 'Ingresar código de recuperación'} onPress={openApprovedRecovery} variant="secondary" /> : null}
+                {!isRecoveryForm ? <AppButton disabled={busy} label={recoveryStatus === 'automatic' ? 'Crear nueva contraseña' : 'Continuar con recuperación asistida'} onPress={openApprovedRecovery} variant="secondary" /> : null}
               </View>
             ) : null}
-            <FormField
+            {mode !== 'request' || showRequestForm ? <FormField
               autoCapitalize="characters"
               autoComplete="off"
               editable={!busy}
@@ -166,7 +176,7 @@ export default function LoginScreen() {
               onChangeText={handleRutChange}
               placeholder="12.345.678-9"
               value={rut}
-            />
+            /> : null}
             {mode === 'login' ? (
               <>
                 <FormField icon="lock-closed-outline" label="Contraseña" onChangeText={setPassword} password placeholder="••••••••" value={password} />
@@ -187,7 +197,7 @@ export default function LoginScreen() {
               </>
             ) : null}
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            {message ? <Text accessibilityRole="alert" style={styles.success}>{message}</Text> : null}
+            {message && (!awaitingApproval || recoveryStatus === 'waiting') ? <Text accessibilityRole="alert" style={styles.success}>{message}</Text> : null}
 
             {isRecoveryForm ? (
               <>
@@ -197,8 +207,7 @@ export default function LoginScreen() {
               </>
             ) : mode === 'request' ? (
               <>
-                <AppButton label="Enviar solicitud" loading={busy} onPress={handleResetRequest} />
-                <AppButton disabled={busy} label="Ya tengo un código de recuperación" onPress={() => changeMode('code')} variant="ghost" />
+                {showRequestForm ? <AppButton disabled={!isValidRut(rut)} label="Enviar solicitud" loading={busy} onPress={handleResetRequest} /> : null}
                 <AppButton disabled={busy} label="Volver a iniciar sesión" onPress={() => changeMode('login')} variant="secondary" />
               </>
             ) : (
@@ -206,7 +215,7 @@ export default function LoginScreen() {
                 <AppButton label="Iniciar sesión" loading={isLoading} onPress={handleLogin} />
                 <AppButton label="Primera vez · Crear contraseña" onPress={() => router.push('/(auth)/register')} variant="secondary" />
                 <Pressable accessibilityRole="button" onPress={() => changeMode('request')} style={styles.forgotButton}>
-                  <Text style={styles.link}>¿Olvidaste tu contraseña?</Text>
+                  <Text style={styles.link}>Olvidé mi contraseña</Text>
                 </Pressable>
               </>
             )}
