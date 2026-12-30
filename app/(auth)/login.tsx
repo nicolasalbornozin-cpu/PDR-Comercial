@@ -113,7 +113,7 @@ export default function LoginScreen() {
     setMessage('');
     try {
       await requestPasswordReset(rut);
-      setMessage('Solicitud enviada. Cuando el administrador la apruebe, verás el aviso en este dispositivo o navegador.');
+      setMessage('Solicitud enviada. Si tu cuenta está habilitada, el administrador te entregará el código en privado.');
       const status = await authService.recoveryStatus().catch(() => null);
       if (status !== null) setRecoveryStatus(status);
     } catch (resetError) {
@@ -150,19 +150,30 @@ export default function LoginScreen() {
 
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          {mode !== 'request' || showRequestForm ? (
+          {mode !== 'request' ? (
             <Text style={styles.subtitle}>
               {mode === 'recover'
                 ? 'Vuelve a ingresar tu RUT y elige tu nueva contraseña.'
                 : mode === 'code' ? 'Escribe el código que te entregó el administrador y elige tu nueva contraseña.'
-                : mode === 'request' ? 'Ingresa tu RUT para solicitar el restablecimiento.' : 'Ingresa con tu RUT sin puntos ni guion'}
+                : 'Ingresa con tu RUT sin puntos ni guion'}
             </Text>
           ) : null}
           <View style={styles.form}>
             {recoveryStatus !== 'waiting' && !showRequestForm ? (
               <View style={styles.notice} accessibilityLiveRegion="polite">
                 <Text style={styles.match}>Tu solicitud de recuperación fue aprobada.</Text>
-                {!isRecoveryForm ? <AppButton disabled={busy} label={recoveryStatus === 'automatic' ? 'Crear nueva contraseña' : 'Continuar con recuperación asistida'} onPress={openApprovedRecovery} variant="secondary" /> : null}
+                {!isRecoveryForm && (mode === 'login' || recoveryStatus === 'automatic') ? (
+                  <AppButton disabled={busy} label={recoveryStatus === 'automatic' ? 'Crear nueva contraseña' : 'Ya tengo un código'} onPress={openApprovedRecovery} variant="secondary" />
+                ) : null}
+              </View>
+            ) : null}
+            {mode === 'request' ? (
+              <View style={styles.notice}>
+                <Text accessibilityRole="header" style={styles.instructionsTitle}>Cómo recuperar tu contraseña</Text>
+                <Text style={styles.instruction}>1. Escribe tu RUT y pulsa «Enviar solicitud» una sola vez.</Text>
+                <Text style={styles.instruction}>2. El administrador verifica tu identidad, aprueba la solicitud y te entrega un código en privado.</Text>
+                <Text style={styles.instruction}>3. Pulsa «Ya tengo un código». Ingresa tu RUT, el código y confirma tu nueva contraseña.</Text>
+                <Text style={styles.instruction}>Si ya enviaste la solicitud, espera el código. Puedes volver a esta pantalla cuando lo recibas.</Text>
               </View>
             ) : null}
             {mode !== 'request' || showRequestForm ? <FormField
@@ -202,12 +213,13 @@ export default function LoginScreen() {
             {isRecoveryForm ? (
               <>
                 <AppButton disabled={!readyToRecover} label="Guardar nueva contraseña" loading={busy} onPress={handleRecover} />
-                <AppButton disabled={busy} label="Solicitar ayuda al administrador" onPress={() => changeMode('request')} variant="ghost" />
+                <AppButton disabled={busy} label="Volver a la guía de recuperación" onPress={() => changeMode('request')} variant="ghost" />
                 <AppButton disabled={busy} label="Volver a iniciar sesión" onPress={() => changeMode('login')} variant="secondary" />
               </>
             ) : mode === 'request' ? (
               <>
                 {showRequestForm ? <AppButton disabled={!isValidRut(rut)} label="Enviar solicitud" loading={busy} onPress={handleResetRequest} /> : null}
+                <AppButton disabled={busy} label="Ya tengo un código" onPress={() => changeMode('code')} variant="ghost" />
                 <AppButton disabled={busy} label="Volver a iniciar sesión" onPress={() => changeMode('login')} variant="secondary" />
               </>
             ) : (
@@ -249,6 +261,8 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
   match: { color: colors.success, fontFamily: typography.sans, fontSize: 12, lineHeight: 17 },
   notice: { backgroundColor: colors.softGreen, borderRadius: radii.md, gap: spacing.sm, padding: spacing.md },
+  instructionsTitle: { color: colors.primary, fontFamily: typography.sans, fontSize: 15, fontWeight: '700' },
+  instruction: { color: colors.textMuted, fontFamily: typography.sans, fontSize: 14, lineHeight: 20 },
   success: { backgroundColor: colors.softGreen, borderRadius: radii.sm, color: colors.success, fontFamily: typography.sans, fontSize: 12, lineHeight: 17, padding: spacing.md },
   forgotButton: { alignItems: 'center', paddingVertical: spacing.sm },
   link: { color: colors.primary, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },

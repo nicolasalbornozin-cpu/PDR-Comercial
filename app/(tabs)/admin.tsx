@@ -129,18 +129,14 @@ function AdminDashboard() {
     clearFeedback();
     setBusy(true);
     try {
-      const { automatic, code } = await adminService.approveRecovery(request.id, account.id);
-      if (code) setRecoveryCode({ name: account.name, code });
-      setMessage(automatic
-        ? 'Restablecimiento aprobado. La persona puede crear su nueva contraseña en el dispositivo desde el que lo solicitó.'
-        : 'La solicitud llegó de un dispositivo sin verificar. Confirma la identidad de la persona antes de entregarle el código.');
-      if (automatic) {
-        void notificationService.send({
-          requestId: request.id, audience: 'person', target: account.id,
-          title: 'Recuperación de acceso aprobada',
-          body: 'Para crear tu contraseña nueva, abre la pantalla de inicio de sesión en el mismo dispositivo donde solicitaste la recuperación.',
-        }).catch(() => undefined);
-      }
+      const code = await adminService.approveRecovery(request.id, account.id);
+      setRecoveryCode({ name: account.name, code });
+      setMessage('Solicitud aprobada. Confirma la identidad de la persona antes de entregarle el código.');
+      void notificationService.send({
+        requestId: request.id, audience: 'person', target: account.id,
+        title: 'Recuperación de acceso aprobada',
+        body: 'Pide el código al administrador. En el inicio de sesión, abre «Olvidé mi contraseña» y pulsa «Ya tengo un código».',
+      }).catch(() => undefined);
       await refreshUsers();
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'No fue posible aprobar la recuperación.');
@@ -181,7 +177,7 @@ function AdminDashboard() {
               <Text style={styles.cardTitle}>Código para {recoveryCode.name}</Text>
               <Text selectable style={styles.cardTitle}>{recoveryCode.code}</Text>
               <Text style={styles.cardText}>Entrega el código en privado después de verificar la identidad de la persona. Se usa una sola vez junto con su RUT.</Text>
-              <Text selectable style={styles.cardText}>https://pdr-comercial.expo.app/login?recuperacion=asistida</Text>
+              <Text style={styles.cardText}>La persona puede ingresarlo en «Olvidé mi contraseña» → «Ya tengo un código».</Text>
               <AppButton label="Ocultar código" variant="secondary" onPress={() => setRecoveryCode(null)} />
             </View>
           ) : null}

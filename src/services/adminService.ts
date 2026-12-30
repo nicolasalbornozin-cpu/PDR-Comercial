@@ -67,10 +67,10 @@ export const adminService = {
     return result.code;
   },
 
-  async approveRecovery(requestId: string, userId: string) {
-    const result = await invokeAdmin<{ automatic: boolean; code?: string; noticeAvailable: boolean }>({ action: 'approveRecoveryOnDevice', requestId, userId });
-    if (!result?.automatic && !/^\d{6,10}$/.test(result?.code ?? '')) throw new Error('No fue posible aprobar la recuperación.');
-    return result;
+  async approveRecovery(requestId: string, userId: string): Promise<string> {
+    const result = await invokeAdmin<{ code: string }>({ action: 'approveRecovery', requestId, userId });
+    if (!/^\d{6,10}$/.test(result?.code ?? '')) throw new Error('No fue posible aprobar la recuperación.');
+    return result.code;
   },
 
   async setActive(userId: string, active: boolean): Promise<void> {
