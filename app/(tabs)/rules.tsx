@@ -1,9 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '@/components/AppHeader';
 import { MascotMessage } from '@/components/MascotMessage';
 import { ScreenContainer } from '@/components/ScreenContainer';
 import { colors, shadows, typography } from '@/theme';
+
+const calendarImage = require('../../assets/images/calendario-pagos.jpg');
 
 const rules = [
   { icon: 'checkmark-circle-outline', title: 'Ventas emitidas', copy: 'Todas las ventas deben estar emitidas.' },
@@ -13,20 +17,28 @@ const rules = [
 ] as const;
 
 export default function RulesScreen() {
+  const [calendarOpen, setCalendarOpen] = useState(false);
+
   return (
     <ScreenContainer contentContainerStyle={styles.page}>
       <View style={styles.frame}>
         <AppHeader />
         <Text accessibilityRole="header" style={styles.title}>Normas y requisitos</Text>
-        <View style={styles.paymentCalendar}>
-          <Image
-            source={require('../../assets/images/calendario-pagos.jpg')}
-            style={styles.calendarImage}
-            resizeMode="contain"
-            accessible
-            accessibilityLabel="Calendario de pagos. Primera semana: pago de carreras. Segunda semana: sin pagos, para ingresar y emitir ventas. Tercera semana: pago de carreras. Última semana: pago de Categorización y Senior."
-          />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ampliar calendario de pagos"
+          onPress={() => setCalendarOpen(true)}
+          style={styles.paymentCalendar}
+        >
+          <View style={styles.calendarPreview}>
+            <Image source={calendarImage} style={styles.calendarImage} resizeMode="contain" accessible={false} />
+          </View>
+          <View style={styles.content}>
+            <Text style={styles.heading}>Calendario de pagos</Text>
+            <Text style={styles.calendarAction}>Ver en grande</Text>
+          </View>
+          <Ionicons name="expand-outline" size={22} color={colors.primary} />
+        </Pressable>
         <Text style={styles.intro}>Consulta los requisitos para recibir los premios de carreras, categorizaciones y Senior.</Text>
         <View style={styles.card}>
           {rules.map(({ icon, title, copy }, index) => (
@@ -41,6 +53,27 @@ export default function RulesScreen() {
         </View>
         <MascotMessage>¿Tienes dudas o hay diferencias en tu premio? Habla con tu coordinador para que gestione el pago o averigüe por qué no se realizó.</MascotMessage>
       </View>
+      <Modal animationType="fade" visible={calendarOpen} onRequestClose={() => setCalendarOpen(false)}>
+        <SafeAreaView style={styles.calendarModal}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar calendario de pagos"
+            onPress={() => setCalendarOpen(false)}
+            style={styles.closeCalendar}
+          >
+            <Ionicons name="close" size={26} color={colors.surface} />
+          </Pressable>
+          <View style={styles.calendarFull}>
+            <Image
+              source={calendarImage}
+              style={styles.calendarImage}
+              resizeMode="contain"
+              accessible
+              accessibilityLabel="Calendario de pagos. Primera semana: pago de carreras. Segunda semana: sin pagos, para ingresar y emitir ventas. Tercera semana: pago de carreras. Última semana: pago de Categorización y Senior."
+            />
+          </View>
+        </SafeAreaView>
+      </Modal>
     </ScreenContainer>
   );
 }
@@ -57,6 +90,11 @@ const styles = StyleSheet.create({
   content: { flex: 1, gap: 5 },
   heading: { color: colors.primaryDark, fontSize: 17, fontWeight: '700' },
   text: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
-  paymentCalendar: { width: '100%', aspectRatio: 2 / 3, borderRadius: 24, overflow: 'hidden' },
+  paymentCalendar: { ...shadows.card, alignItems: 'center', flexDirection: 'row', gap: 14, borderRadius: 24, backgroundColor: colors.surface, padding: 12, paddingRight: 18 },
+  calendarPreview: { width: 72, aspectRatio: 2 / 3, borderRadius: 9, overflow: 'hidden' },
+  calendarAction: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   calendarImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  calendarModal: { flex: 1, alignItems: 'center', backgroundColor: colors.primaryDark, paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
+  closeCalendar: { alignSelf: 'flex-end', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  calendarFull: { flex: 1, width: '100%', maxWidth: 640 },
 });
