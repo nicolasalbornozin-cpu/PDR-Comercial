@@ -18,6 +18,15 @@ export default function RulesScreen() {
       <View style={styles.frame}>
         <AppHeader />
         <Text accessibilityRole="header" style={styles.title}>Normas y requisitos</Text>
+        <View style={styles.paymentCalendar}>
+          <Image
+            source={require('../../assets/images/calendario-pagos.jpg')}
+            style={styles.calendarImage}
+            resizeMode="contain"
+            accessible
+            accessibilityLabel="Calendario de pagos. Primera semana: pago de carreras. Segunda semana: sin pagos, para ingresar y emitir ventas. Tercera semana: pago de carreras. Última semana: pago de Categorización y Senior."
+          />
+        </View>
         <Text style={styles.intro}>Consulta los requisitos para recibir los premios de carreras, categorizaciones y Senior.</Text>
         <View style={styles.card}>
           {rules.map(({ icon, title, copy }, index) => (
@@ -30,13 +39,6 @@ export default function RulesScreen() {
             </View>
           ))}
         </View>
-        <Image
-          source={require('../../assets/images/calendario-pagos.jpg')}
-          style={styles.paymentCalendar}
-          resizeMode="contain"
-          accessible
-          accessibilityLabel="Calendario de pagos. Primera semana: pago de carreras. Segunda semana: sin pagos, para ingresar y emitir ventas. Tercera semana: pago de carreras. Última semana: pago de Categorización y Senior."
-        />
         <MascotMessage>¿Tienes dudas o hay diferencias en tu premio? Habla con tu coordinador para que gestione el pago o averigüe por qué no se realizó.</MascotMessage>
       </View>
     </ScreenContainer>
@@ -55,5 +57,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, gap: 5 },
   heading: { color: colors.primaryDark, fontSize: 17, fontWeight: '700' },
   text: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
-  paymentCalendar: { width: '100%', height: undefined, aspectRatio: 2 / 3, borderRadius: 24 },
+  paymentCalendar: { width: '100%', aspectRatio: 2 / 3, borderRadius: 24, overflow: 'hidden' },
+  calendarImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
 });
