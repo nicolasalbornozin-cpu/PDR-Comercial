@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { AppHeader } from '@/components/AppHeader';
 import { MascotMessage } from '@/components/MascotMessage';
 import { ScreenContainer } from '@/components/ScreenContainer';
@@ -30,6 +30,13 @@ export default function RulesScreen() {
             </View>
           ))}
         </View>
+        <Image
+          source={require('../../assets/images/calendario-pagos.jpg')}
+          style={styles.paymentCalendar}
+          resizeMode="contain"
+          accessible
+          accessibilityLabel="Calendario de pagos. Primera semana: pago de carreras. Segunda semana: sin pagos, para ingresar y emitir ventas. Tercera semana: pago de carreras. Última semana: pago de Categorización y Senior."
+        />
         <MascotMessage>¿Tienes dudas o hay diferencias en tu premio? Habla con tu coordinador para que gestione el pago o averigüe por qué no se realizó.</MascotMessage>
       </View>
     </ScreenContainer>
@@ -48,4 +55,5 @@ const styles = StyleSheet.create({
   content: { flex: 1, gap: 5 },
   heading: { color: colors.primaryDark, fontSize: 17, fontWeight: '700' },
   text: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
+  paymentCalendar: { width: '100%', height: undefined, aspectRatio: 2 / 3, borderRadius: 24 },
 });
